@@ -203,7 +203,7 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(144F, 144F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
             this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(30)))), ((int)(((byte)(30)))), ((int)(((byte)(35)))));
-            this.ClientSize = new System.Drawing.Size(442, 367);
+            this.ClientSize = new System.Drawing.Size(509, 367);
             this.Controls.Add(this.label1);
             this.Controls.Add(this.rButton2);
             this.Controls.Add(this.rButton1);
