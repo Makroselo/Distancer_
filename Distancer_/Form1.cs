@@ -737,10 +737,5 @@ namespace Distancer_
                 CalculateDistance();
             }
         }
-
-        private void lblF7Title_Click(object sender, EventArgs e)
-        {
-
-        }
     }
 }
