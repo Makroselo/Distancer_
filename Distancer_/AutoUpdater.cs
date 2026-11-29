@@ -92,7 +92,7 @@ namespace Distancer_
 
             Match exeMatch = Regex.Match(
                 json,
-                "\"browser_download_url\"\\s*:\\s*\"(https://[^\"]+/Distancer_\\.exe)\"",
+                "\"browser_download_url\"\\s*:\\s*\"(https://[^\"]+/Distancer(?:\\+|%2B|_)\\.exe)\"",
                 RegexOptions.IgnoreCase);
 
             if (!exeMatch.Success)

@@ -60,7 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $exePath = "Distancer_\bin\Release\net48\Distancer_.exe"
+          $exePath = "Distancer_\bin\Release\net48\Distancer+.exe"
           if (-not (Test-Path $exePath)) {
             throw "Build output not found: $exePath"
           }
