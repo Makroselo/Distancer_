@@ -112,7 +112,6 @@ namespace Distancer_
         private static async Task DownloadAndApplyUpdateAsync(Form owner, string downloadUrl)
         {
             string tempExePath = Path.Combine(Path.GetTempPath(), $"Distancer_update_{Guid.NewGuid():N}.exe");
-            string batchPath = Path.Combine(Path.GetTempPath(), $"Distancer_updater_{Guid.NewGuid():N}.bat");
 
             try
             {
@@ -129,31 +128,27 @@ namespace Distancer_
                     return;
                 }
 
-                string currentExePath = Application.ExecutablePath;
+                string escapedTemp = tempExePath.Replace("'", "''");
+                string escapedCurrent = Application.ExecutablePath.Replace("'", "''");
                 int currentPid = Process.GetCurrentProcess().Id;
 
-                string script =
-                    "@echo off\r\n" +
-                    ":waitloop\r\n" +
-                    $"tasklist /FI \"PID eq {currentPid}\" 2>NUL | find \"{currentPid}\" >NUL\r\n" +
-                    "if not errorlevel 1 (\r\n" +
-                    "    timeout /t 1 /nobreak >NUL\r\n" +
-                    "    goto waitloop\r\n" +
-                    ")\r\n" +
-                    $"move /y \"{tempExePath}\" \"{currentExePath}\" >NUL\r\n" +
-                    "if errorlevel 1 (\r\n" +
-                    "    timeout /t 1 /nobreak >NUL\r\n" +
-                    $"    move /y \"{tempExePath}\" \"{currentExePath}\" >NUL\r\n" +
-                    ")\r\n" +
-                    $"start \"\" \"{currentExePath}\"\r\n" +
-                    "del \"%~f0\" >NUL 2>&1\r\n";
+                string psScript =
+                    $"Wait-Process -Id {currentPid} -ErrorAction SilentlyContinue; " +
+                    "Start-Sleep -Milliseconds 300; " +
+                    "for ($i = 0; $i -lt 10; $i++) { " +
+                    "  try { " +
+                    $"    Move-Item -LiteralPath '{escapedTemp}' -Destination '{escapedCurrent}' -Force -ErrorAction Stop; " +
+                    "    break " +
+                    "  } catch { Start-Sleep -Milliseconds 400 } " +
+                    "} " +
+                    $"if (Test-Path -LiteralPath '{escapedCurrent}') {{ Start-Process -FilePath '{escapedCurrent}' }}";
 
-                File.WriteAllText(batchPath, script, Encoding.Default);
+                string encodedCommand = Convert.ToBase64String(Encoding.Unicode.GetBytes(psScript));
 
                 var startInfo = new ProcessStartInfo
                 {
-                    FileName = "cmd.exe",
-                    Arguments = $"/c \"{batchPath}\"",
+                    FileName = "powershell.exe",
+                    Arguments = $"-NoProfile -WindowStyle Hidden -EncodedCommand {encodedCommand}",
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     WindowStyle = ProcessWindowStyle.Hidden
@@ -169,7 +164,6 @@ namespace Distancer_
             catch (Exception ex)
             {
                 TryDeleteFile(tempExePath);
-                TryDeleteFile(batchPath);
                 ShowErrorOnUi(owner, $"Güncelleme indirilirken hata oluştu:\n{ex.Message}");
             }
         }
