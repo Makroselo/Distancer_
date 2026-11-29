@@ -210,6 +210,8 @@ namespace Distancer_
                 SaveStates();
                 UpdateAutoClickerStatus();
             }
+
+            _ = AutoUpdater.CheckForUpdatesAsync(this);
         }
 
         // Register F7 and F8
