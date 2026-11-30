@@ -2,7 +2,7 @@
 
 # Distancer+
 
-**Lightweight Windows mortar distance calculator & 200 CPS autoclicker in a single ~38 KB portable executable.**
+**Lightweight Windows mortar distance calculator & 200 CPS autoclicker for Wardogs in a single ~38 KB portable executable.**
 
 [🇹🇷 Türkçe](README.tr.md) · [📥 Download Latest Release](https://github.com/Makroselo/Distancer_/releases/latest)
 
@@ -16,7 +16,7 @@
 
 ## Features
 
-- **Coordinate Distance Calculator (`F7` / `F8`):** Captures `x..., y...` coordinate strings (e.g., `x98.43, y110.38`), computes the 2D Euclidean distance, and automatically copies the result to your clipboard.
+- **In-Game Coordinate Capture (`F7` / `F8`):** Cuts the `x..., y...` coordinate written into Wardogs chat by **Mark the coordinates**, calculates the mortar distance in meters, automatically pastes the result (`...m`) back into the chat, and restores your previous clipboard contents afterward.
 - **200 CPS AutoClicker (`F6`):** Hardware-level left mouse clicking via `SendInput` with a simple toggle button and global hotkey.
 - **Portable & Tiny (~38 KB):** Built on `.NET Framework 4.8` (pre-installed on Windows 10 & Windows 11) — no installer or extra runtime downloads required.
 - **Auto-Updater:** Automatically checks [GitHub Releases](https://github.com/Makroselo/Distancer_/releases) on startup and prompts to update in place.
@@ -34,11 +34,13 @@
 
 ## How to Use
 
-| Hotkey | Action |
-| :---: | --- |
-| **`F7`** | Select/highlight the **Mortar Coordinates** text (e.g. `x98.43, y110.38`) and press `F7` to capture. |
-| **`F8`** | Select/highlight the **Target Coordinates** text and press `F8` to capture, calculate distance, and copy the result to clipboard. |
-| **`F6`** | Start / stop the **200 CPS AutoClicker** (when enabled in the app). |
+1. While playing **Wardogs**, open the map, right-click any point, and click **Mark the coordinates**.
+   - This opens the in-game chat and automatically writes the coordinate text (e.g., `x98.43, y110.38`).
+2. With the chat still open, press:
+   - **`F7`** to capture your **Mortar Coordinates**, or
+   - **`F8`** to capture your **Target Coordinates**.
+3. Once both coordinates are captured, **Distancer+** validates the format, calculates the distance in meters, and **automatically pastes the result back into the chat**.
+4. Press **`F6`** anytime (when enabled in the app) to toggle the **200 CPS AutoClicker**.
 
 > Both features have dedicated toggle buttons in the window so you can enable or disable their global hotkeys anytime.
 

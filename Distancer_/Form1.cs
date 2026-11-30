@@ -532,6 +532,80 @@ namespace Distancer_
                 timer.Start();
         }
 
+        private readonly struct ClipboardBackup
+        {
+            public readonly bool HasBackup;
+            public readonly string? Text;
+            public readonly Image? Image;
+            public readonly System.Collections.Specialized.StringCollection? FileDropList;
+
+            public ClipboardBackup(
+                bool hasBackup,
+                string? text,
+                Image? image,
+                System.Collections.Specialized.StringCollection? fileDropList)
+            {
+                HasBackup = hasBackup;
+                Text = text;
+                Image = image;
+                FileDropList = fileDropList;
+            }
+        }
+
+        private static ClipboardBackup CaptureClipboardBackup()
+        {
+            try
+            {
+                if (Clipboard.ContainsText())
+                    return new ClipboardBackup(true, Clipboard.GetText(), null, null);
+
+                if (Clipboard.ContainsImage())
+                    return new ClipboardBackup(true, null, Clipboard.GetImage(), null);
+
+                if (Clipboard.ContainsFileDropList())
+                    return new ClipboardBackup(true, null, null, Clipboard.GetFileDropList());
+
+                return new ClipboardBackup(true, null, null, null);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+                return new ClipboardBackup(false, null, null, null);
+            }
+        }
+
+        private static void RestoreClipboardBackup(ClipboardBackup backup)
+        {
+            if (!backup.HasBackup)
+                return;
+
+            try
+            {
+                if (backup.Text != null)
+                {
+                    Clipboard.SetText(backup.Text);
+                }
+                else if (backup.Image != null)
+                {
+                    Clipboard.SetImage(backup.Image);
+                    backup.Image.Dispose();
+                }
+                else if (backup.FileDropList != null && backup.FileDropList.Count > 0)
+                {
+                    Clipboard.SetFileDropList(backup.FileDropList);
+                }
+                else
+                {
+                    Clipboard.Clear();
+                }
+            }
+            catch (Exception ex)
+            {
+                backup.Image?.Dispose();
+                Debug.WriteLine(ex);
+            }
+        }
+
         // Clipboard capture and validation
         private void CaptureClipboard(
             TextBox outputBox,
@@ -540,6 +614,9 @@ namespace Distancer_
         {
             if (!isDistancerActive)
                 return;
+
+            uint initialSequence = GetClipboardSequenceNumber();
+            ClipboardBackup backup = CaptureClipboardBackup();
 
             try
             {
@@ -622,6 +699,17 @@ namespace Distancer_
 
                 Debug.WriteLine(ex);
             }
+            finally
+            {
+                if (GetClipboardSequenceNumber() != initialSequence)
+                {
+                    RestoreClipboardBackup(backup);
+                }
+                else
+                {
+                    backup.Image?.Dispose();
+                }
+            }
         }
 
         // Unregister hotkeys
@@ -696,6 +784,7 @@ namespace Distancer_
             {
                 Thread.Sleep(30);
                 SendKeys.SendWait("^v");
+                Thread.Sleep(50);
             }
         }
 
