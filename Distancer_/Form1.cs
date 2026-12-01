@@ -287,7 +287,7 @@ namespace Distancer_
             base.WndProc(ref m);
         }
 
-        // Toggle F6 AutoClicker (200 CPS)
+        // Toggle F6 AutoClicker (20 CPS)
         private void ToggleAutoClicker()
         {
             if (isAutoClicking)
@@ -311,16 +311,19 @@ namespace Distancer_
             clickerCts = new CancellationTokenSource();
             CancellationToken token = clickerCts.Token;
 
-            // 200 clicks per second = 1 click every 5 milliseconds
-            const double targetIntervalMs = 5.0;
+            // 20 clicks per second (50 ms cycle) with a brief hold so games register each click
+            const double targetIntervalMs = 1000.0 / 20.0;
+            const double holdDurationMs = 12.0;
 
             Task.Run(() =>
             {
-                INPUT[] inputs = new INPUT[2];
-                inputs[0].type = INPUT_MOUSE;
-                inputs[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
-                inputs[1].type = INPUT_MOUSE;
-                inputs[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
+                INPUT[] downInput = new INPUT[1];
+                downInput[0].type = INPUT_MOUSE;
+                downInput[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+
+                INPUT[] upInput = new INPUT[1];
+                upInput[0].type = INPUT_MOUSE;
+                upInput[0].mi.dwFlags = MOUSEEVENTF_LEFTUP;
 
                 int inputSize = Marshal.SizeOf(typeof(INPUT));
                 Stopwatch sw = Stopwatch.StartNew();
@@ -331,7 +334,22 @@ namespace Distancer_
                     double now = sw.Elapsed.TotalMilliseconds;
                     if (now >= nextClickTime)
                     {
-                        SendInput(2, inputs, inputSize);
+                        SendInput(1, downInput, inputSize);
+                        try
+                        {
+                            double releaseTime = sw.Elapsed.TotalMilliseconds + holdDurationMs;
+                            while (!token.IsCancellationRequested && isF6Enabled && sw.Elapsed.TotalMilliseconds < releaseTime)
+                            {
+                                Thread.Sleep(1);
+                            }
+                        }
+                        finally
+                        {
+                            // Always release the mouse button if it was pressed
+                            SendInput(1, upInput, inputSize);
+                        }
+
+                        now = sw.Elapsed.TotalMilliseconds;
                         nextClickTime += targetIntervalMs;
 
                         if (nextClickTime < now)
@@ -811,15 +829,7 @@ namespace Distancer_
             return null;
         }
 
-        private void txtF7_TextChanged(object sender, EventArgs e)
-        {
-            if (!string.IsNullOrWhiteSpace(txtF7.Text) && !string.IsNullOrWhiteSpace(txtF8.Text))
-            {
-                CalculateDistance();
-            }
-        }
-
-        private void txtF8_TextChanged(object sender, EventArgs e)
+        private void TxtChanged(object sender, EventArgs e)
         {
             if (!string.IsNullOrWhiteSpace(txtF7.Text) && !string.IsNullOrWhiteSpace(txtF8.Text))
             {

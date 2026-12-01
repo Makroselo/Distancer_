@@ -2,7 +2,7 @@
 
 # Distancer+
 
-**Lightweight Windows mortar distance calculator & 200 CPS autoclicker for Wardogs in a single ~38 KB portable executable.**
+**Lightweight Windows mortar distance calculator & 20 CPS autoclicker for Wardogs in a single ~38 KB portable executable.**
 
 [🇹🇷 Türkçe](README.tr.md) · [📥 Download Latest Release](https://github.com/Makroselo/Distancer_/releases/latest)
 
@@ -17,7 +17,7 @@
 ## Features
 
 - **In-Game Coordinate Capture (`F7` / `F8`):** Cuts the `x..., y...` coordinate written into Wardogs chat by **Mark the coordinates**, calculates the mortar distance in meters, automatically pastes the result (`...m`) back into the chat, and restores your previous clipboard contents afterward.
-- **200 CPS AutoClicker (`F6`):** Hardware-level left mouse clicking via `SendInput` with a simple toggle button and global hotkey.
+- **20 CPS AutoClicker (`F6`):** Hardware-level left mouse clicking via `SendInput` with a simple toggle button and global hotkey.
 - **Portable & Tiny (~38 KB):** Built on `.NET Framework 4.8` (pre-installed on Windows 10 & Windows 11) — no installer or extra runtime downloads required.
 - **Auto-Updater:** Automatically checks [GitHub Releases](https://github.com/Makroselo/Distancer_/releases) on startup and prompts to update in place.
 - **Remembers State:** Saves your active/standby toggle states across restarts.
@@ -40,7 +40,7 @@
    - **`F7`** to capture your **Mortar Coordinates**, or
    - **`F8`** to capture your **Target Coordinates**.
 3. Once both coordinates are captured, **Distancer+** validates the format, calculates the distance in meters, and **automatically pastes the result back into the chat**.
-4. Press **`F6`** anytime (when enabled in the app) to toggle the **200 CPS AutoClicker**.
+4. Press **`F6`** anytime (when enabled in the app) to toggle the **20 CPS AutoClicker**.
 
 > Both features have dedicated toggle buttons in the window so you can enable or disable their global hotkeys anytime.
 

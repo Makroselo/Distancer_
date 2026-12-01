@@ -2,7 +2,7 @@
 
 # Distancer+
 
-**Wardogs için tek dosya (~38 KB), kurulum gerektirmeyen Windows havan mesafe hesaplayıcı ve 200 CPS AutoClicker.**
+**Wardogs için tek dosya (~38 KB), kurulum gerektirmeyen Windows havan mesafe hesaplayıcı ve 20 CPS AutoClicker.**
 
 [🇬🇧 English](README.md) · [📥 Son Sürümü İndir](https://github.com/Makroselo/Distancer_/releases/latest)
 
@@ -17,7 +17,7 @@
 ## Özellikler
 
 - **Oyun İçi Koordinat Yakalama (`F7` / `F8`):** Wardogs'ta **Mark the coordinates** ile sohbete yazılan `x..., y...` koordinatını sohbetten keserek alır, iki nokta arasındaki mesafeyi metre cinsinden hesaplar, sonucu (`...m`) sohbete geri yapıştırır ve işlem sonunda panodaki eski içeriğinizi geri yükler.
-- **200 CPS AutoClicker (`F6`):** `SendInput` ile donanım seviyesinde sol tık basar; penceredeki buton ve global kısayol ile açılıp kapatılabilir.
+- **20 CPS AutoClicker (`F6`):** `SendInput` ile donanım seviyesinde sol tık basar; penceredeki buton ve global kısayol ile açılıp kapatılabilir.
 - **Taşınabilir ve Çok Küçük (~38 KB):** `.NET Framework 4.8` üzerinde çalışır (Windows 10/11'de hazır gelir); kurulum veya ekstra paket gerektirmez.
 - **Otomatik Güncelleme:** Açılışta [GitHub Releases](https://github.com/Makroselo/Distancer_/releases) üzerinden yeni sürümü kontrol eder ve onayladığınızda uygulamayı yerinde günceller.
 - **Durum Hatırlama:** Aktif/pasif buton durumlarını yeniden başlatmalar arasında saklar.
@@ -40,7 +40,7 @@
    - Kendi **Havan (Mortar)** konumunuz için **`F7`**,
    - **Hedef (Target)** konumu için **`F8`** tuşuna basın.
 3. İki koordinat da geçerli formatta alındığında **Distancer+** aradaki mesafeyi metre cinsinden hesaplar ve **sonucu otomatik olarak oyun sohbetine geri yapıştırır**.
-4. Uygulama içinden aktif edildiğinde **`F6`** tuşu ile **200 CPS AutoClicker**'ı başlatıp durdurabilirsiniz.
+4. Uygulama içinden aktif edildiğinde **`F6`** tuşu ile **20 CPS AutoClicker**'ı başlatıp durdurabilirsiniz.
 
 > Penceredeki butonları kullanarak `F6` ve `F7`/`F8` kısayollarını istediğiniz zaman aktif veya pasif yapabilirsiniz.
 

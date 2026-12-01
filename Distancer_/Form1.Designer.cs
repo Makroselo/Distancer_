@@ -113,7 +113,7 @@
             this.txtF7.ReadOnly = true;
             this.txtF7.Size = new System.Drawing.Size(385, 30);
             this.txtF7.TabIndex = 4;
-            this.txtF7.TextChanged += new System.EventHandler(this.txtF7_TextChanged);
+            this.txtF7.TextChanged += new System.EventHandler(this.TxtChanged);
             // 
             // txtF8
             // 
@@ -127,7 +127,7 @@
             this.txtF8.ReadOnly = true;
             this.txtF8.Size = new System.Drawing.Size(385, 30);
             this.txtF8.TabIndex = 7;
-            this.txtF8.TextChanged += new System.EventHandler(this.txtF8_TextChanged);
+            this.txtF8.TextChanged += new System.EventHandler(this.TxtChanged);
             // 
             // txtDistance
             // 
