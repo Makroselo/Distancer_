@@ -69,8 +69,21 @@ namespace Distancer_
         private const uint VK_F7 = 0x76;
         private const uint VK_F8 = 0x77;
 
-        // Kalıcı Ayarlar (Registry Yolu)
-        private const string RegistryKeyPath = @"Software\Distancer_";
+        // Kalıcı Ayarlar
+        private readonly AppSettings settings;
+        private readonly bool launchedWithGame;
+        private bool allowShowDisplay = true;
+        private bool startupInitialized = false;
+
+        // Tray & Wardogs Watcher
+        private readonly NotifyIcon trayIcon;
+        private readonly ContextMenuStrip trayMenu;
+        private readonly ToolStripMenuItem trayShowItem;
+        private readonly ToolStripMenuItem trayF6Item;
+        private readonly ToolStripMenuItem trayF7F8Item;
+        private readonly ToolStripMenuItem trayCloseItem;
+        private System.Windows.Forms.Timer? wardogsWatchTimer;
+        private bool wardogsSeenRunning = false;
 
         // F7/F8 Distancer State
         private bool isDistancerActive = true;
@@ -82,7 +95,7 @@ namespace Distancer_
         private bool isF6Enabled = false; // false = Disabled, true = Standby (Activated durumu kaydedilmez)
         private bool f6Registered = false;
         private volatile bool isAutoClicking = false;
-        private CancellationTokenSource clickerCts;
+        private CancellationTokenSource? clickerCts;
 
         // Status Timers
         private System.Windows.Forms.Timer f7StatusTimer;
@@ -97,12 +110,14 @@ namespace Distancer_
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
         );
 
-        public Form1()
+        public Form1(bool launchedWithGame = false)
         {
+            this.launchedWithGame = launchedWithGame;
             InitializeComponent();
 
-            // Kayıtlı buton durumlarını geri yükle
-            LoadSavedStates();
+            settings = AppSettings.Load();
+            isDistancerActive = settings.DistancerActive;
+            isF6Enabled = settings.F6Standby;
 
             // Initialize timers
             f7StatusTimer = new System.Windows.Forms.Timer();
@@ -127,58 +142,84 @@ namespace Distancer_
                     SetWaitingStatus(lblF8Status);
             };
 
-            UpdateDistancerStatus();
-            UpdateAutoClickerStatus();
+            // Initialize Tray Icon & Context Menu (no separators, checkmarks for active features)
+            trayShowItem = new ToolStripMenuItem { Padding = new Padding(4, 5, 16, 5) };
+            trayShowItem.Click += (s, e) => ShowFromTray();
+
+            trayF6Item = new ToolStripMenuItem { Padding = new Padding(4, 5, 16, 5) };
+            trayF6Item.Click += (s, e) => rButton2_Click(s, e);
+
+            trayF7F8Item = new ToolStripMenuItem { Padding = new Padding(4, 5, 16, 5) };
+            trayF7F8Item.Click += (s, e) => rButton1_Click(s, e);
+
+            trayCloseItem = new ToolStripMenuItem { Padding = new Padding(4, 5, 16, 5) };
+            trayCloseItem.Click += (s, e) => Close();
+
+            trayMenu = new ContextMenuStrip
+            {
+                ShowImageMargin = false,
+                ShowCheckMargin = true,
+                Font = new Font("Segoe UI", 9.5F),
+                Padding = new Padding(4, 6, 4, 6)
+            };
+            trayMenu.HandleCreated += (s, e) =>
+            {
+                int round = 2; // DWMWCP_ROUND
+                DwmSetWindowAttribute(trayMenu.Handle, 33, ref round, sizeof(int));
+            };
+            trayMenu.Items.AddRange(new ToolStripItem[]
+            {
+                trayShowItem,
+                trayF6Item,
+                trayF7F8Item,
+                trayCloseItem
+            });
+
+            trayIcon = new NotifyIcon
+            {
+                Icon = Icon,
+                Text = "Distancer+",
+                ContextMenuStrip = trayMenu,
+                Visible = true
+            };
+            trayIcon.MouseClick += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                    ShowFromTray();
+            };
+
+            if (settings.HideWhenStart)
+            {
+                allowShowDisplay = false;
+            }
+
+            ApplyThemeAndLanguage();
+
+            // Ensure window handle exists for global hotkeys even when started hidden in tray
+            _ = Handle;
+            InitializeStartupTasks();
         }
 
-        // Son durumları Registry'den oku
-        private void LoadSavedStates()
-        {
-            try
-            {
-                using RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath);
-                if (key != null)
-                {
-                    object distancerVal = key.GetValue("DistancerActive");
-                    if (distancerVal is int d)
-                        isDistancerActive = (d == 1);
-
-                    object f6Val = key.GetValue("F6Standby");
-                    if (f6Val is int f)
-                        isF6Enabled = (f == 1);
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(ex);
-            }
-        }
-
-        // Güncel durumları Registry'ye kaydet
         private void SaveStates()
         {
-            try
-            {
-                using RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
-                if (key != null)
-                {
-                    key.SetValue("DistancerActive", isDistancerActive ? 1 : 0, RegistryValueKind.DWord);
-                    key.SetValue("F6Standby", isF6Enabled ? 1 : 0, RegistryValueKind.DWord);
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(ex);
-            }
+            settings.DistancerActive = isDistancerActive;
+            settings.F6Standby = isF6Enabled;
+            settings.Save();
         }
 
-        // Dark title bar
+        // Theme title bar
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            UpdateTitleBarTheme();
+        }
 
-            int useDarkMode = 1;
+        private void UpdateTitleBarTheme()
+        {
+            if (!IsHandleCreated)
+                return;
 
+            int useDarkMode = settings.DarkTheme ? 1 : 0;
             DwmSetWindowAttribute(
                 Handle,
                 DWMWA_USE_IMMERSIVE_DARK_MODE,
@@ -186,10 +227,51 @@ namespace Distancer_
                 sizeof(int));
         }
 
-        // Register hotkeys after form is displayed
-        protected override void OnShown(EventArgs e)
+        protected override void SetVisibleCore(bool value)
         {
-            base.OnShown(e);
+            if (!allowShowDisplay)
+            {
+                base.SetVisibleCore(false);
+                return;
+            }
+
+            base.SetVisibleCore(value);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+
+            if (WindowState == FormWindowState.Minimized && settings.MinimizeToTray && Visible)
+            {
+                BeginInvoke((Action)HideToTray);
+            }
+        }
+
+        private void HideToTray()
+        {
+            allowShowDisplay = false;
+            Hide();
+        }
+
+        private void ShowFromTray()
+        {
+            allowShowDisplay = true;
+            if (!Visible)
+                Show();
+
+            if (WindowState == FormWindowState.Minimized)
+                WindowState = FormWindowState.Normal;
+
+            Activate();
+        }
+
+        private void InitializeStartupTasks()
+        {
+            if (startupInitialized)
+                return;
+
+            startupInitialized = true;
 
             if (isDistancerActive && !RegisterDistancerHotkeys())
             {
@@ -197,9 +279,11 @@ namespace Distancer_
                 SaveStates();
                 UpdateDistancerStatus();
 
+                IWin32Window? dialogOwner = Visible ? this : null;
                 MessageBox.Show(
-                    "Could not register F7/F8.\nAnother application may be using these keys.",
-                    "Hotkey Error",
+                    dialogOwner,
+                    Strings.HotkeyF7F8Error(settings.Language),
+                    Strings.HotkeyErrorTitle(settings.Language),
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }
@@ -211,7 +295,107 @@ namespace Distancer_
                 UpdateAutoClickerStatus();
             }
 
-            _ = AutoUpdater.CheckForUpdatesAsync(this);
+            if (launchedWithGame)
+            {
+                wardogsSeenRunning = SteamHelper.IsWardogsRunning();
+                wardogsWatchTimer = new System.Windows.Forms.Timer { Interval = 2500 };
+                wardogsWatchTimer.Tick += (s, e) =>
+                {
+                    bool running = SteamHelper.IsWardogsRunning();
+                    if (running)
+                    {
+                        wardogsSeenRunning = true;
+                    }
+                    else if (wardogsSeenRunning)
+                    {
+                        wardogsWatchTimer?.Stop();
+                        Close();
+                    }
+                };
+                wardogsWatchTimer.Start();
+            }
+
+#if !DEBUG
+            if (!Debugger.IsAttached)
+                _ = AutoUpdater.CheckForUpdatesAsync(this, settings.Language);
+#endif
+        }
+
+        private void btnHelp_Click(object? sender, EventArgs e)
+        {
+            using var help = new HelpForm(settings);
+            help.ShowDialog(this);
+        }
+
+        private void btnSettings_Click(object? sender, EventArgs e)
+        {
+            using var settingsForm = new SettingsForm(settings, ApplyThemeAndLanguage);
+            settingsForm.ShowDialog(this);
+        }
+
+        private void ApplyThemeAndLanguage()
+        {
+            AppLanguage lang = settings.Language;
+            bool dark = settings.DarkTheme;
+
+            label1.Text = Strings.F6Title(lang);
+            lblF7Title.Text = Strings.F7Title(lang);
+            lblF8Title.Text = Strings.F8Title(lang);
+            lblDistanceTitle.Text = Strings.DistanceTitle(lang);
+
+            trayShowItem.Text = Strings.TrayShow(lang);
+            trayF6Item.Text = Strings.TrayF6(lang);
+            trayF7F8Item.Text = Strings.TrayF7F8(lang);
+            trayCloseItem.Text = Strings.TrayClose(lang);
+
+            Color formBg = dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(243, 244, 248);
+            Color formFg = dark ? Color.White : Color.FromArgb(28, 28, 34);
+            Color boxBg = dark ? Color.FromArgb(38, 38, 38) : Color.White;
+            Color btnBg = dark ? Color.FromArgb(43, 43, 43) : Color.FromArgb(230, 232, 238);
+            Color btnBorder = dark ? Color.FromArgb(72, 72, 72) : Color.FromArgb(175, 180, 190);
+
+            BackColor = formBg;
+            ForeColor = formFg;
+
+            txtF7.BackColor = boxBg;
+            txtF8.BackColor = boxBg;
+            txtDistance.BackColor = boxBg;
+
+            btnHelp.DarkMode = dark;
+            btnHelp.BackColor = btnBg;
+            btnHelp.ForeColor = formFg;
+            btnHelp.FlatAppearance.BorderColor = btnBorder;
+
+            btnSettings.DarkMode = dark;
+            btnSettings.BackColor = btnBg;
+            btnSettings.ForeColor = formFg;
+            btnSettings.FlatAppearance.BorderColor = btnBorder;
+            btnSettings.Text = string.Empty;
+            btnSettings.ImageAlign = ContentAlignment.MiddleCenter;
+            Image? oldGear = btnSettings.Image;
+            btnSettings.Image = CreateGearIcon(formFg, Math.Max(16, (int)Math.Round(btnSettings.Height * 0.55)));
+            oldGear?.Dispose();
+
+            rButton1.DarkMode = dark;
+            rButton1.BackColor = btnBg;
+            rButton2.DarkMode = dark;
+            rButton2.BackColor = btnBg;
+
+            trayMenu.Renderer = new TrayMenuRenderer(dark);
+            trayMenu.BackColor = dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(248, 249, 252);
+            trayMenu.ForeColor = formFg;
+
+            UpdateTitleBarTheme();
+            UpdateDistancerStatus();
+            UpdateAutoClickerStatus();
+
+            if (isDistancerActive)
+            {
+                if (!f7StatusTimer.Enabled)
+                    SetWaitingStatus(lblF7Status);
+                if (!f8StatusTimer.Enabled)
+                    SetWaitingStatus(lblF8Status);
+            }
         }
 
         // Register F7 and F8
@@ -391,9 +575,11 @@ namespace Distancer_
             {
                 if (!RegisterF6Hotkey())
                 {
+                    IWin32Window? dialogOwner = Visible ? this : null;
                     MessageBox.Show(
-                        "Could not register F6.\nAnother application may be using this key.",
-                        "Hotkey Error",
+                        dialogOwner,
+                        Strings.HotkeyF6Error(settings.Language),
+                        Strings.HotkeyErrorTitle(settings.Language),
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
 
@@ -419,9 +605,11 @@ namespace Distancer_
             {
                 if (!RegisterDistancerHotkeys())
                 {
+                    IWin32Window? dialogOwner = Visible ? this : null;
                     MessageBox.Show(
-                        "Could not register F7/F8.\nAnother application may be using these keys.",
-                        "Hotkey Error",
+                        dialogOwner,
+                        Strings.HotkeyF7F8Error(settings.Language),
+                        Strings.HotkeyErrorTitle(settings.Language),
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
 
@@ -438,26 +626,34 @@ namespace Distancer_
         // Üstteki Buton (rButton2) Görünüm Güncelleme
         private void UpdateAutoClickerStatus()
         {
-            Color activeTitleColor = Color.FromArgb(235, 235, 240);
-            Color dimmedTitleColor = Color.Gray;
+            bool dark = settings.DarkTheme;
+            AppLanguage lang = settings.Language;
+
+            Color activeTitleColor = dark ? Color.FromArgb(235, 235, 240) : Color.FromArgb(28, 28, 34);
+            Color activeTextColor = dark ? Color.White : Color.FromArgb(28, 28, 34);
+            Color dimmedColor = dark ? Color.Gray : Color.FromArgb(125, 128, 138);
+            Color greenBorder = dark ? Color.LightGreen : Color.FromArgb(46, 160, 67);
+            Color standbyBorder = dark ? Color.Goldenrod : Color.FromArgb(196, 138, 12);
+
+            trayF6Item.Checked = isF6Enabled;
 
             if (!isF6Enabled)
             {
                 // Disabled Modu
                 rButton2.Activated = false;
-                rButton2.Text = "● Disabled";
-                rButton2.ForeColor = Color.Gray;
-                rButton2.BorderColor = Color.Gray;
+                rButton2.Text = Strings.BtnDisabled(lang);
+                rButton2.ForeColor = dimmedColor;
+                rButton2.BorderColor = dimmedColor;
 
-                label1.ForeColor = dimmedTitleColor;
+                label1.ForeColor = dimmedColor;
             }
             else if (isAutoClicking)
             {
                 // Standby iken F6'ya basılmış ve makro çalışıyor
                 rButton2.Activated = true;
-                rButton2.Text = "● Active";
-                rButton2.ForeColor = Color.White;
-                rButton2.BorderColor = Color.LightGreen;
+                rButton2.Text = Strings.BtnActive(lang);
+                rButton2.ForeColor = activeTextColor;
+                rButton2.BorderColor = greenBorder;
 
                 label1.ForeColor = activeTitleColor;
             }
@@ -465,9 +661,9 @@ namespace Distancer_
             {
                 // Standby Modu (F6 bekleniyor)
                 rButton2.Activated = false;
-                rButton2.Text = "● Standby";
-                rButton2.ForeColor = Color.White;
-                rButton2.BorderColor = Color.Goldenrod;
+                rButton2.Text = Strings.BtnStandby(lang);
+                rButton2.ForeColor = activeTextColor;
+                rButton2.BorderColor = standbyBorder;
 
                 label1.ForeColor = activeTitleColor;
             }
@@ -476,17 +672,23 @@ namespace Distancer_
         // Alttaki Buton (rButton1) Görünüm Güncelleme
         private void UpdateDistancerStatus()
         {
-            Color activeTitleColor = Color.FromArgb(235, 235, 240);
-            Color activeTextColor = Color.FromArgb(220, 220, 230);
-            Color dimmedColor = Color.Gray;
+            bool dark = settings.DarkTheme;
+            AppLanguage lang = settings.Language;
 
+            Color activeTitleColor = dark ? Color.FromArgb(235, 235, 240) : Color.FromArgb(28, 28, 34);
+            Color activeTextColor = dark ? Color.FromArgb(220, 220, 230) : Color.FromArgb(30, 30, 36);
+            Color btnActiveFg = dark ? Color.White : Color.FromArgb(28, 28, 34);
+            Color dimmedColor = dark ? Color.Gray : Color.FromArgb(125, 128, 138);
+            Color greenBorder = dark ? Color.LightGreen : Color.FromArgb(46, 160, 67);
+
+            trayF7F8Item.Checked = isDistancerActive;
             rButton1.Activated = isDistancerActive;
 
             if (isDistancerActive)
             {
-                rButton1.Text = "● Active";
-                rButton1.ForeColor = Color.White;
-                rButton1.BorderColor = Color.LightGreen;
+                rButton1.Text = Strings.BtnActive(lang);
+                rButton1.ForeColor = btnActiveFg;
+                rButton1.BorderColor = greenBorder;
 
                 lblF7Title.ForeColor = activeTitleColor;
                 lblF8Title.ForeColor = activeTitleColor;
@@ -496,10 +698,10 @@ namespace Distancer_
                 txtF8.ForeColor = activeTextColor;
                 txtDistance.ForeColor = activeTextColor;
 
-                if (lblF7Status.Text == "Disabled")
+                if (!f7StatusTimer.Enabled)
                     SetWaitingStatus(lblF7Status);
 
-                if (lblF8Status.Text == "Disabled")
+                if (!f8StatusTimer.Enabled)
                     SetWaitingStatus(lblF8Status);
             }
             else
@@ -507,7 +709,7 @@ namespace Distancer_
                 f7StatusTimer?.Stop();
                 f8StatusTimer?.Stop();
 
-                rButton1.Text = "● Inactive";
+                rButton1.Text = Strings.BtnInactive(lang);
                 rButton1.ForeColor = dimmedColor;
                 rButton1.BorderColor = dimmedColor;
 
@@ -519,8 +721,8 @@ namespace Distancer_
                 txtF8.ForeColor = dimmedColor;
                 txtDistance.ForeColor = dimmedColor;
 
-                lblF7Status.Text = "Disabled";
-                lblF8Status.Text = "Disabled";
+                lblF7Status.Text = Strings.StatusDisabled(lang);
+                lblF8Status.Text = Strings.StatusDisabled(lang);
 
                 lblF7Status.ForeColor = dimmedColor;
                 lblF8Status.ForeColor = dimmedColor;
@@ -530,8 +732,8 @@ namespace Distancer_
         // Set Waiting status
         private void SetWaitingStatus(Label label)
         {
-            label.Text = "Waiting";
-            label.ForeColor = Color.Gray;
+            label.Text = Strings.StatusWaiting(settings.Language);
+            label.ForeColor = settings.DarkTheme ? Color.Gray : Color.FromArgb(125, 128, 138);
         }
 
         // Set status and start its 15-second timer
@@ -546,7 +748,7 @@ namespace Distancer_
             label.Text = text;
             label.ForeColor = color;
 
-            if (isDistancerActive && text != "Waiting")
+            if (isDistancerActive && text != Strings.StatusWaiting(settings.Language))
                 timer.Start();
         }
 
@@ -663,8 +865,8 @@ namespace Distancer_
                     SetStatus(
                         statusLabel,
                         statusTimer,
-                        "No Copy",
-                        Color.Orange);
+                        Strings.StatusNoCopy(settings.Language),
+                        settings.DarkTheme ? Color.Orange : Color.FromArgb(196, 108, 0));
 
                     return;
                 }
@@ -680,7 +882,7 @@ namespace Distancer_
                     SetStatus(
                         statusLabel,
                         statusTimer,
-                        "Invalid Format",
+                        Strings.StatusInvalid(settings.Language),
                         Color.OrangeRed);
 
                     return;
@@ -702,8 +904,8 @@ namespace Distancer_
                 SetStatus(
                     statusLabel,
                     statusTimer,
-                    "Captured",
-                    Color.LightGreen);
+                    Strings.StatusCaptured(settings.Language),
+                    settings.DarkTheme ? Color.LightGreen : Color.FromArgb(30, 145, 60));
             }
             catch (Exception ex)
             {
@@ -712,7 +914,7 @@ namespace Distancer_
                 SetStatus(
                     statusLabel,
                     statusTimer,
-                    "Error",
+                    Strings.StatusError(settings.Language),
                     Color.Red);
 
                 Debug.WriteLine(ex);
@@ -763,13 +965,65 @@ namespace Distancer_
             UnregisterF6Hotkey();
             UnregisterDistancerHotkeys();
 
+            wardogsWatchTimer?.Stop();
+            wardogsWatchTimer?.Dispose();
+
             f7StatusTimer?.Stop();
             f8StatusTimer?.Stop();
 
             f7StatusTimer?.Dispose();
             f8StatusTimer?.Dispose();
 
+            trayIcon.Visible = false;
+            trayIcon.Dispose();
+            trayMenu.Dispose();
+
+            btnSettings.Image?.Dispose();
+            btnSettings.Image = null;
+
             base.OnFormClosed(e);
+        }
+
+        private static Bitmap CreateGearIcon(Color color, int size)
+        {
+            var bmp = new Bitmap(size, size);
+            using Graphics g = Graphics.FromImage(bmp);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Color.Transparent);
+
+            float cx = size / 2f;
+            float cy = size / 2f;
+            float stroke = Math.Max(1.35f, size / 13f);
+            float outerR = size * 0.43f;
+            float innerR = size * 0.30f;
+            float holeR = size * 0.14f;
+            const int teeth = 8;
+
+            var points = new System.Collections.Generic.List<PointF>(teeth * 4);
+            double step = Math.PI * 2.0 / teeth;
+
+            for (int i = 0; i < teeth; i++)
+            {
+                double baseAngle = i * step - Math.PI / 2.0;
+                double a1 = baseAngle - step * 0.24;
+                double a2 = baseAngle - step * 0.14;
+                double a3 = baseAngle + step * 0.14;
+                double a4 = baseAngle + step * 0.24;
+
+                points.Add(new PointF(cx + (float)(innerR * Math.Cos(a1)), cy + (float)(innerR * Math.Sin(a1))));
+                points.Add(new PointF(cx + (float)(outerR * Math.Cos(a2)), cy + (float)(outerR * Math.Sin(a2))));
+                points.Add(new PointF(cx + (float)(outerR * Math.Cos(a3)), cy + (float)(outerR * Math.Sin(a3))));
+                points.Add(new PointF(cx + (float)(innerR * Math.Cos(a4)), cy + (float)(innerR * Math.Sin(a4))));
+            }
+
+            using var pen = new Pen(color, stroke)
+            {
+                LineJoin = System.Drawing.Drawing2D.LineJoin.Round
+            };
+            g.DrawPolygon(pen, points.ToArray());
+            g.DrawEllipse(pen, cx - holeR, cy - holeR, holeR * 2f, holeR * 2f);
+
+            return bmp;
         }
 
         // Mesafeyi hesaplar, panoya kopyalar ve aktif pencereye Ctrl+V yapar
@@ -835,6 +1089,77 @@ namespace Distancer_
             {
                 CalculateDistance();
             }
+        }
+    }
+
+    internal sealed class TrayMenuRenderer : ToolStripProfessionalRenderer
+    {
+        private readonly bool darkTheme;
+
+        public TrayMenuRenderer(bool darkTheme) : base(new TrayColorTable(darkTheme))
+        {
+            this.darkTheme = darkTheme;
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            if (e.Item.Selected)
+                e.TextColor = Color.White;
+
+            base.OnRenderItemText(e);
+        }
+
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            Color checkColor = (darkTheme || e.Item.Selected) ? Color.White : Color.FromArgb(28, 28, 34);
+            Rectangle r = e.ImageRectangle;
+            float cx = r.Left + r.Width / 2f;
+            float cy = r.Top + r.Height / 2f;
+
+            var prevMode = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var pen = new Pen(checkColor, 1.7f)
+            {
+                StartCap = System.Drawing.Drawing2D.LineCap.Round,
+                EndCap = System.Drawing.Drawing2D.LineCap.Round,
+                LineJoin = System.Drawing.Drawing2D.LineJoin.Round
+            };
+            e.Graphics.DrawLines(pen, new[]
+            {
+                new PointF(cx - 4.5f, cy + 0.2f),
+                new PointF(cx - 1.2f, cy + 3.6f),
+                new PointF(cx + 4.8f, cy - 3.2f)
+            });
+            e.Graphics.SmoothingMode = prevMode;
+        }
+
+        private sealed class TrayColorTable : ProfessionalColorTable
+        {
+            private readonly bool dark;
+
+            public TrayColorTable(bool dark)
+            {
+                this.dark = dark;
+            }
+
+            public override Color ToolStripDropDownBackground =>
+                dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(248, 249, 252);
+
+            public override Color MenuBorder =>
+                dark ? Color.FromArgb(62, 62, 62) : Color.FromArgb(200, 204, 214);
+
+            public override Color MenuItemSelected =>
+                dark ? Color.FromArgb(0, 120, 215) : Color.FromArgb(0, 120, 215);
+
+            public override Color MenuItemBorder => Color.Transparent;
+
+            public override Color CheckBackground => Color.Transparent;
+            public override Color CheckSelectedBackground => Color.Transparent;
+            public override Color CheckPressedBackground => Color.Transparent;
+
+            public override Color ImageMarginGradientBegin => ToolStripDropDownBackground;
+            public override Color ImageMarginGradientMiddle => ToolStripDropDownBackground;
+            public override Color ImageMarginGradientEnd => ToolStripDropDownBackground;
         }
     }
 }

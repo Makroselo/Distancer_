@@ -16,6 +16,8 @@
         private Label label1;
 
         private Elegant.RButton rButton1;
+        private Elegant.RButton btnHelp;
+        private Elegant.RButton btnSettings;
 
         protected override void Dispose(bool disposing)
         {
@@ -39,6 +41,8 @@
             this.label1 = new System.Windows.Forms.Label();
             this.rButton2 = new Elegant.RButton();
             this.rButton1 = new Elegant.RButton();
+            this.btnHelp = new Elegant.RButton();
+            this.btnSettings = new Elegant.RButton();
             this.SuspendLayout();
             // 
             // lblF7Title
@@ -167,13 +171,14 @@
             this.rButton2.FlatTheme = false;
             this.rButton2.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
             this.rButton2.ForeColor = System.Drawing.Color.White;
-            this.rButton2.Location = new System.Drawing.Point(296, 24);
+            this.rButton2.Location = new System.Drawing.Point(287, 24);
             this.rButton2.Margin = new System.Windows.Forms.Padding(4);
             this.rButton2.Name = "rButton2";
             this.rButton2.Secondary = false;
-            this.rButton2.Size = new System.Drawing.Size(116, 34);
+            this.rButton2.Size = new System.Drawing.Size(125, 34);
             this.rButton2.TabIndex = 1;
             this.rButton2.Text = "● Inactive";
+            this.rButton2.UseMnemonic = false;
             this.rButton2.UseVisualStyleBackColor = false;
             this.rButton2.Click += new System.EventHandler(this.rButton2_Click);
             // 
@@ -190,25 +195,76 @@
             this.rButton1.FlatTheme = false;
             this.rButton1.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
             this.rButton1.ForeColor = System.Drawing.Color.White;
-            this.rButton1.Location = new System.Drawing.Point(296, 311);
+            this.rButton1.Location = new System.Drawing.Point(287, 311);
             this.rButton1.Margin = new System.Windows.Forms.Padding(4);
             this.rButton1.Name = "rButton1";
             this.rButton1.Secondary = false;
-            this.rButton1.Size = new System.Drawing.Size(116, 34);
+            this.rButton1.Size = new System.Drawing.Size(125, 34);
             this.rButton1.TabIndex = 1;
             this.rButton1.Text = "● Inactive";
+            this.rButton1.UseMnemonic = false;
             this.rButton1.UseVisualStyleBackColor = false;
             this.rButton1.Click += new System.EventHandler(this.rButton1_Click);
+            // 
+            // btnHelp
+            // 
+            this.btnHelp.Activated = false;
+            this.btnHelp.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(43)))), ((int)(((byte)(43)))), ((int)(((byte)(43)))));
+            this.btnHelp.BorderColor = System.Drawing.Color.Gray;
+            this.btnHelp.Borderless = false;
+            this.btnHelp.BorderRadius = 6;
+            this.btnHelp.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.btnHelp.DarkMode = true;
+            this.btnHelp.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnHelp.FlatTheme = false;
+            this.btnHelp.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
+            this.btnHelp.ForeColor = System.Drawing.Color.White;
+            this.btnHelp.Location = new System.Drawing.Point(27, 311);
+            this.btnHelp.Margin = new System.Windows.Forms.Padding(4);
+            this.btnHelp.Name = "btnHelp";
+            this.btnHelp.Secondary = false;
+            this.btnHelp.Size = new System.Drawing.Size(34, 34);
+            this.btnHelp.TabIndex = 10;
+            this.btnHelp.Text = "?";
+            this.btnHelp.UseMnemonic = false;
+            this.btnHelp.UseVisualStyleBackColor = false;
+            this.btnHelp.Click += new System.EventHandler(this.btnHelp_Click);
+            // 
+            // btnSettings
+            // 
+            this.btnSettings.Activated = false;
+            this.btnSettings.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(43)))), ((int)(((byte)(43)))), ((int)(((byte)(43)))));
+            this.btnSettings.BorderColor = System.Drawing.Color.Gray;
+            this.btnSettings.Borderless = false;
+            this.btnSettings.BorderRadius = 6;
+            this.btnSettings.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.btnSettings.DarkMode = true;
+            this.btnSettings.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnSettings.FlatTheme = false;
+            this.btnSettings.Font = new System.Drawing.Font("Segoe UI Symbol", 10F);
+            this.btnSettings.ForeColor = System.Drawing.Color.White;
+            this.btnSettings.Location = new System.Drawing.Point(67, 311);
+            this.btnSettings.Margin = new System.Windows.Forms.Padding(4);
+            this.btnSettings.Name = "btnSettings";
+            this.btnSettings.Secondary = false;
+            this.btnSettings.Size = new System.Drawing.Size(34, 34);
+            this.btnSettings.TabIndex = 11;
+            this.btnSettings.Text = "⚙";
+            this.btnSettings.UseMnemonic = false;
+            this.btnSettings.UseVisualStyleBackColor = false;
+            this.btnSettings.Click += new System.EventHandler(this.btnSettings_Click);
             // 
             // Form1
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(144F, 144F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
-            this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(30)))), ((int)(((byte)(30)))), ((int)(((byte)(35)))));
+            this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(28)))), ((int)(((byte)(28)))), ((int)(((byte)(28)))));
             this.ClientSize = new System.Drawing.Size(442, 367);
             this.Controls.Add(this.label1);
             this.Controls.Add(this.rButton2);
             this.Controls.Add(this.rButton1);
+            this.Controls.Add(this.btnHelp);
+            this.Controls.Add(this.btnSettings);
             this.Controls.Add(this.lblF7Title);
             this.Controls.Add(this.lblF7Status);
             this.Controls.Add(this.txtF7);

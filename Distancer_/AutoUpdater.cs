@@ -18,7 +18,7 @@ namespace Distancer_
         /// <summary>
         /// Checks GitHub Releases in the background and prompts the user to update if a newer version exists.
         /// </summary>
-        public static async Task CheckForUpdatesAsync(Form owner)
+        public static async Task CheckForUpdatesAsync(Form owner, AppLanguage language = AppLanguage.En)
         {
             try
             {
@@ -40,12 +40,11 @@ namespace Distancer_
                 {
                     if (!owner.IsDisposed)
                     {
+                        IWin32Window? dialogOwner = owner.Visible ? owner : null;
                         choice = MessageBox.Show(
-                            owner,
-                            $"Yeni sürüm mevcut: v{latest.Version.ToString(3)}\n" +
-                            $"Mevcut sürüm: v{currentVersion.ToString(3)}\n\n" +
-                            "Şimdi indirip güncellemek ister misiniz?",
-                            "Distancer_ Güncelleme",
+                            dialogOwner,
+                            Strings.UpdateAvailableMessage(language, latest.Version.ToString(3), currentVersion.ToString(3)),
+                            Strings.UpdateAvailableTitle(language),
                             MessageBoxButtons.YesNo,
                             MessageBoxIcon.Information);
                     }
@@ -54,7 +53,7 @@ namespace Distancer_
                 if (choice != DialogResult.Yes)
                     return;
 
-                await DownloadAndApplyUpdateAsync(owner, latest.DownloadUrl).ConfigureAwait(false);
+                await DownloadAndApplyUpdateAsync(owner, latest.DownloadUrl, language).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -109,7 +108,7 @@ namespace Distancer_
             return new ReleaseInfo(parsedVersion, exeMatch.Groups[1].Value);
         }
 
-        private static async Task DownloadAndApplyUpdateAsync(Form owner, string downloadUrl)
+        private static async Task DownloadAndApplyUpdateAsync(Form owner, string downloadUrl, AppLanguage language)
         {
             string tempExePath = Path.Combine(Path.GetTempPath(), $"Distancer_update_{Guid.NewGuid():N}.exe");
 
@@ -124,7 +123,7 @@ namespace Distancer_
                 if (!IsValidExecutable(tempExePath))
                 {
                     TryDeleteFile(tempExePath);
-                    ShowErrorOnUi(owner, "İndirilen güncelleme dosyası geçerli bir çalıştırılabilir dosya değil.");
+                    ShowErrorOnUi(owner, Strings.UpdateInvalidExe(language), language);
                     return;
                 }
 
@@ -164,7 +163,7 @@ namespace Distancer_
             catch (Exception ex)
             {
                 TryDeleteFile(tempExePath);
-                ShowErrorOnUi(owner, $"Güncelleme indirilirken hata oluştu:\n{ex.Message}");
+                ShowErrorOnUi(owner, Strings.UpdateDownloadFailed(language, ex.Message), language);
             }
         }
 
@@ -178,7 +177,7 @@ namespace Distancer_
             return fs.ReadByte() == 0x4D && fs.ReadByte() == 0x5A;
         }
 
-        private static void ShowErrorOnUi(Form owner, string message)
+        private static void ShowErrorOnUi(Form owner, string message, AppLanguage language)
         {
             if (owner.IsDisposed || !owner.IsHandleCreated)
                 return;
@@ -187,7 +186,8 @@ namespace Distancer_
             {
                 if (!owner.IsDisposed)
                 {
-                    MessageBox.Show(owner, message, "Distancer_ Güncelleme Hatası", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    IWin32Window? dialogOwner = owner.Visible ? owner : null;
+                    MessageBox.Show(dialogOwner, message, Strings.UpdateErrorTitle(language), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }));
         }

@@ -1,0 +1,222 @@
+using Microsoft.Win32;
+using System;
+using System.Diagnostics;
+
+namespace Distancer_
+{
+    internal enum AppLanguage
+    {
+        En,
+        Tr,
+        De
+    }
+
+    internal sealed class AppSettings
+    {
+        public const string RegistryKeyPath = @"Software\Distancer_";
+
+        public bool DistancerActive { get; set; } = true;
+        public bool F6Standby { get; set; } = false;
+        public bool RunWithWardogs { get; set; } = false;
+        public bool HideWhenStart { get; set; } = false;
+        public bool MinimizeToTray { get; set; } = false;
+        public bool DarkTheme { get; set; } = true;
+        public AppLanguage Language { get; set; } = AppLanguage.En;
+
+        public static AppSettings Load()
+        {
+            var settings = new AppSettings();
+            try
+            {
+                using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath);
+                if (key == null)
+                    return settings;
+
+                if (key.GetValue("DistancerActive") is int d)
+                    settings.DistancerActive = d == 1;
+
+                if (key.GetValue("F6Standby") is int f)
+                    settings.F6Standby = f == 1;
+
+                if (key.GetValue("RunWithWardogs") is int rw)
+                    settings.RunWithWardogs = rw == 1;
+
+                if (key.GetValue("HideWhenStart") is int hs)
+                    settings.HideWhenStart = hs == 1;
+
+                if (key.GetValue("MinimizeToTray") is int mt)
+                    settings.MinimizeToTray = mt == 1;
+
+                if (key.GetValue("DarkTheme") is int dt)
+                    settings.DarkTheme = dt == 1;
+
+                if (key.GetValue("Language") is string lang)
+                    settings.Language = ParseLanguage(lang);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+            }
+
+            return settings;
+        }
+
+        public void Save()
+        {
+            try
+            {
+                using RegistryKey? key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
+                if (key == null)
+                    return;
+
+                key.SetValue("DistancerActive", DistancerActive ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("F6Standby", F6Standby ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("RunWithWardogs", RunWithWardogs ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("HideWhenStart", HideWhenStart ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("MinimizeToTray", MinimizeToTray ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("DarkTheme", DarkTheme ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("Language", LanguageToCode(Language), RegistryValueKind.String);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+            }
+        }
+
+        public static AppLanguage ParseLanguage(string? code)
+        {
+            return (code ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "tr" => AppLanguage.Tr,
+                "de" => AppLanguage.De,
+                _ => AppLanguage.En
+            };
+        }
+
+        public static string LanguageToCode(AppLanguage language)
+        {
+            return language switch
+            {
+                AppLanguage.Tr => "tr",
+                AppLanguage.De => "de",
+                _ => "en"
+            };
+        }
+    }
+
+    internal static class Strings
+    {
+        public static string Pick(AppLanguage lang, string en, string tr, string de) => lang switch
+        {
+            AppLanguage.Tr => tr,
+            AppLanguage.De => de,
+            _ => en
+        };
+
+        public static string F6Title(AppLanguage l) => "F6 - AutoClicker";
+        public static string F7Title(AppLanguage l) => Pick(l, "F7 - Mortar Coordinates", "F7 - Havan Koordinatı", "F7 - Mörser-Koordinaten");
+        public static string F8Title(AppLanguage l) => Pick(l, "F8 - Target Coordinates", "F8 - Hedef Koordinatı", "F8 - Ziel-Koordinaten");
+        public static string DistanceTitle(AppLanguage l) => Pick(l, "Calculated Distance", "Hesaplanan Mesafe", "Berechnete Distanz");
+
+        public static string BtnActive(AppLanguage l) => Pick(l, "● Active", "● Aktif", "● Aktiv");
+        public static string BtnInactive(AppLanguage l) => Pick(l, "● Inactive", "● Pasif", "● Inaktiv");
+        public static string BtnStandby(AppLanguage l) => Pick(l, "● Standby", "● Beklemede", "● Bereit");
+        public static string BtnDisabled(AppLanguage l) => Pick(l, "● Disabled", "● Devre Dışı", "● Deaktiviert");
+
+        public static string StatusWaiting(AppLanguage l) => Pick(l, "Waiting", "Bekleniyor", "Wartet");
+        public static string StatusDisabled(AppLanguage l) => Pick(l, "Disabled", "Devre Dışı", "Deaktiviert");
+        public static string StatusCaptured(AppLanguage l) => Pick(l, "Captured", "Alındı", "Erfasst");
+        public static string StatusNoCopy(AppLanguage l) => Pick(l, "No Copy", "Kopyalanmadı", "Nicht kopiert");
+        public static string StatusInvalid(AppLanguage l) => Pick(l, "Invalid Format", "Geçersiz Format", "Ungültiges Format");
+        public static string StatusError(AppLanguage l) => Pick(l, "Error", "Hata", "Fehler");
+
+        public static string HotkeyErrorTitle(AppLanguage l) => Pick(l, "Hotkey Error", "Kısayol Hatası", "Hotkey-Fehler");
+        public static string HotkeyF6Error(AppLanguage l) => Pick(l,
+            "Could not register F6.\nAnother application may be using this key.",
+            "F6 tuşu kaydedilemedi.\nBaşka bir uygulama bu tuşu kullanıyor olabilir.",
+            "F6 konnte nicht registriert werden.\nEine andere Anwendung verwendet möglicherweise diese Taste.");
+        public static string HotkeyF7F8Error(AppLanguage l) => Pick(l,
+            "Could not register F7/F8.\nAnother application may be using these keys.",
+            "F7/F8 tuşları kaydedilemedi.\nBaşka bir uygulama bu tuşları kullanıyor olabilir.",
+            "F7/F8 konnten nicht registriert werden.\nEine andere Anwendung verwendet möglicherweise diese Tasten.");
+
+        public static string TrayShow(AppLanguage l) => Pick(l, "Show", "Göster", "Anzeigen");
+        public static string TrayF6(AppLanguage l) => "F6 AutoClicker";
+        public static string TrayF7F8(AppLanguage l) => "F7/F8 Distancer";
+        public static string TrayClose(AppLanguage l) => Pick(l, "Close", "Kapat", "Beenden");
+
+        public static string SettingsTitle(AppLanguage l) => Pick(l, "Settings", "Ayarlar", "Einstellungen");
+        public static string RunWithWardogs(AppLanguage l) => Pick(l, "Run with Wardogs", "Wardogs ile çalıştır", "Mit Wardogs starten");
+        public static string CopyOpenSteam(AppLanguage l) => Pick(l, "Copy & Open Steam", "Kopyala ve Steam'i Aç", "Kopieren & Steam öffnen");
+        public static string SteamHint(AppLanguage l) => Pick(l,
+            "Paste into: Properties → General → Launch Options",
+            "Yapıştırılacak yer: Özellikler → Genel → Başlatma Seçenekleri",
+            "Einfügen unter: Eigenschaften → Allgemein → Startoptionen");
+        public static string SteamCopiedFound(AppLanguage l) => Pick(l,
+            "Copied! Paste into: General → Launch Options (at the bottom)",
+            "Kopyalandı! Yapıştır: Genel → Başlatma Seçenekleri (en altta)",
+            "Kopiert! Einfügen unter: Allgemein → Startoptionen (unten)");
+        public static string SteamCopiedNotFound(AppLanguage l) => Pick(l,
+            "Copied! Open Steam > Wardogs > Properties > General > Launch Options",
+            "Kopyalandı! Steam > Wardogs > Özellikler > Genel > Başlatma Seçenekleri",
+            "Kopiert! Steam > Wardogs > Eigenschaften > Allgemein > Startoptionen");
+        public static string HideWhenStart(AppLanguage l) => Pick(l, "Hide when start", "Başlangıçta gizle", "Beim Start ausblenden");
+        public static string MinimizeToTray(AppLanguage l) => Pick(l, "Minimize to tray", "Küçültünce tepsiye gönder", "In den Tray minimieren");
+        public static string ThemeLabel(AppLanguage l) => Pick(l, "Theme", "Tema", "Design");
+        public static string ThemeDark(AppLanguage l) => Pick(l, "Dark", "Koyu", "Dunkel");
+        public static string ThemeLight(AppLanguage l) => Pick(l, "Light", "Açık", "Hell");
+        public static string LanguageLabel(AppLanguage l) => Pick(l, "Language", "Dil", "Sprache");
+        public static string CloseBtn(AppLanguage l) => Pick(l, "Close", "Kapat", "Schließen");
+
+        public static string HelpTitle(AppLanguage l) => Pick(l, "How to Use", "Nasıl Kullanılır", "Anleitung");
+        public static string HelpBody(AppLanguage l) => Pick(l,
+            "1. F7 & F8 — Mortar Distance Calculator\n" +
+            "   • Open the map in Wardogs, right-click a point and select \"Mark the coordinates\".\n" +
+            "   • When the in-game chat opens with coordinates, press F7 (Mortar) or F8 (Target).\n" +
+            "   • Once both are captured, the distance is calculated and pasted back into chat automatically.\n" +
+            "   • Your previous clipboard content is restored afterward.\n\n" +
+            "2. F6 — AutoClicker (20 CPS)\n" +
+            "   • Enable F6 in the app (Standby), then press F6 anytime in-game to start or stop clicking.\n\n" +
+            "3. Run with Wardogs\n" +
+            "   • Enable it in Settings, click \"Copy & Open Steam\", and paste into Wardogs Launch Options.\n" +
+            "   • Distancer+ will start with the game and close automatically when Wardogs exits.",
+
+            "1. F7 & F8 — Havan Mesafe Hesaplayıcı\n" +
+            "   • Wardogs'ta haritayı açın, bir noktaya sağ tıklayıp \"Mark the coordinates\" seçin.\n" +
+            "   • Oyun içi sohbet koordinatla açıldığında F7 (Havan) veya F8 (Hedef) tuşuna basın.\n" +
+            "   • İki koordinat da alındığında mesafe otomatik hesaplanıp sohbete yapıştırılır.\n" +
+            "   • Önceki pano içeriğiniz işlem sonunda geri yüklenir.\n\n" +
+            "2. F6 — AutoClicker (20 CPS)\n" +
+            "   • Uygulamadan F6'yı açın (Beklemede); oyun içinde F6'ya basarak başlatıp durdurabilirsiniz.\n\n" +
+            "3. Wardogs ile Çalıştır\n" +
+            "   • Ayarlardan açıp \"Kopyala ve Steam'i Aç\" butonuna basın ve Başlatma Seçenekleri'ne yapıştırın.\n" +
+            "   • Distancer+ oyunla birlikte açılır ve Wardogs kapanınca otomatik kapanır.",
+
+            "1. F7 & F8 — Mörser-Distanzrechner\n" +
+            "   • Öffne die Karte in Wardogs, rechtsklicke auf einen Punkt und wähle \"Mark the coordinates\".\n" +
+            "   • Wenn sich der Chat mit den Koordinaten öffnet, drücke F7 (Mörser) oder F8 (Ziel).\n" +
+            "   • Sobald beide erfasst sind, wird die Distanz berechnet und automatisch in den Chat eingefügt.\n" +
+            "   • Deine vorherige Zwischenablage wird danach wiederhergestellt.\n\n" +
+            "2. F6 — AutoClicker (20 CPS)\n" +
+            "   • Aktiviere F6 in der App (Bereit) und drücke im Spiel F6 zum Starten oder Stoppen.\n\n" +
+            "3. Mit Wardogs starten\n" +
+            "   • In den Einstellungen aktivieren, \"Kopieren & Steam öffnen\" klicken und in die Startoptionen einfügen.\n" +
+            "   • Distancer+ startet mit dem Spiel und beendet sich automatisch, wenn Wardogs geschlossen wird."
+        );
+
+        public static string UpdateAvailableTitle(AppLanguage l) => Pick(l, "Distancer+ Update", "Distancer+ Güncelleme", "Distancer+ Update");
+        public static string UpdateAvailableMessage(AppLanguage l, string latest, string current) => Pick(l,
+            $"New version available: v{latest}\nCurrent version: v{current}\n\nDownload and update now?",
+            $"Yeni sürüm mevcut: v{latest}\nMevcut sürüm: v{current}\n\nŞimdi indirip güncellemek ister misiniz?",
+            $"Neue Version verfügbar: v{latest}\nAktuelle Version: v{current}\n\nJetzt herunterladen und aktualisieren?");
+        public static string UpdateErrorTitle(AppLanguage l) => Pick(l, "Distancer+ Update Error", "Distancer+ Güncelleme Hatası", "Distancer+ Update-Fehler");
+        public static string UpdateInvalidExe(AppLanguage l) => Pick(l,
+            "The downloaded update file is not a valid executable.",
+            "İndirilen güncelleme dosyası geçerli bir çalıştırılabilir dosya değil.",
+            "Die heruntergeladene Update-Datei ist keine gültige ausführbare Datei.");
+        public static string UpdateDownloadFailed(AppLanguage l, string error) => Pick(l,
+            $"Failed to download update:\n{error}",
+            $"Güncelleme indirilirken hata oluştu:\n{error}",
+            $"Fehler beim Herunterladen des Updates:\n{error}");
+    }
+}

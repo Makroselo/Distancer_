@@ -58,6 +58,7 @@ namespace Elegant
         public RButton()
         {
             DoubleBuffered = true;
+            UseMnemonic = false;
             FlatStyle = FlatStyle.Flat;
             FlatAppearance.BorderSize = 0;
             FlatAppearance.BorderColor = Color.FromArgb(65, 65, 65);
