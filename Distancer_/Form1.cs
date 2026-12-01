@@ -32,6 +32,9 @@ namespace Distancer_
         [DllImport("user32.dll")]
         private static extern uint GetClipboardSequenceNumber();
 
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
         // SendInput (Hardware-level Mouse Click)
         [DllImport("user32.dll", SetLastError = true)]
         private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
@@ -263,6 +266,7 @@ namespace Distancer_
             if (WindowState == FormWindowState.Minimized)
                 WindowState = FormWindowState.Normal;
 
+            SetForegroundWindow(Handle);
             Activate();
         }
 
@@ -437,9 +441,15 @@ namespace Distancer_
             return f6Registered;
         }
 
-        // Receive global hotkey messages
+        // Receive global hotkey and single-instance messages
         protected override void WndProc(ref Message m)
         {
+            if (Program.WM_SHOW_EXISTING != 0 && m.Msg == Program.WM_SHOW_EXISTING)
+            {
+                ShowFromTray();
+                return;
+            }
+
             if (m.Msg == WM_HOTKEY)
             {
                 int id = m.WParam.ToInt32();
