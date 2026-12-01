@@ -60,3 +60,10 @@
    msbuild Distancer_\Distancer_.csproj /t:Restore,Build /p:Configuration=Release
    ```
 2. Output is generated at `Distancer_\bin\Release\net48\Distancer+.exe`.
+
+---
+
+## License & Acknowledgements
+
+- Licensed under the **GNU General Public License v3.0 (GPLv3)** — see [LICENSE](LICENSE) for details.
+- UI button styling (`RButton`) is adapted from [G-Helper](https://github.com/seerge/g-helper) (GPLv3).

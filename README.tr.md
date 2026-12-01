@@ -60,3 +60,10 @@
    msbuild Distancer_\Distancer_.csproj /t:Restore,Build /p:Configuration=Release
    ```
 2. Çıktı dosyası `Distancer_\bin\Release\net48\Distancer+.exe` konumunda oluşturulur.
+
+---
+
+## Lisans ve Teşekkür
+
+- Bu proje **GNU General Public License v3.0 (GPLv3)** ile lisanslanmıştır — detaylar için [LICENSE](LICENSE) dosyasına bakın.
+- Arayüz buton tasarımı (`RButton`), [G-Helper](https://github.com/seerge/g-helper) (GPLv3) projesinden uyarlanmıştır.
