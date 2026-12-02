@@ -1,4 +1,7 @@
 using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -28,9 +31,24 @@ namespace Distancer_
         [STAThread]
         static void Main(string[] args)
         {
+            int withGameIndex = Array.FindIndex(
+                args,
+                a => string.Equals(a, "--with-game", StringComparison.OrdinalIgnoreCase));
+            bool launchedWithGame = withGameIndex >= 0;
+
             using var singleInstanceMutex = new Mutex(true, MutexName, out bool createdNew);
             if (!createdNew)
             {
+                if (launchedWithGame)
+                {
+                    using Process? gameProc = LaunchForwardedGame(args, withGameIndex);
+                    if (gameProc != null)
+                    {
+                        gameProc.WaitForExit();
+                        return;
+                    }
+                }
+
                 AllowSetForegroundWindow(ASFW_ANY);
                 if (WM_SHOW_EXISTING != 0)
                 {
@@ -39,13 +57,53 @@ namespace Distancer_
                 return;
             }
 
-            bool launchedWithGame = Array.Exists(
-                args,
-                a => string.Equals(a, "--with-game", StringComparison.OrdinalIgnoreCase));
+            if (launchedWithGame)
+            {
+                using Process? _ = LaunchForwardedGame(args, withGameIndex);
+            }
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new Form1(launchedWithGame));
+        }
+
+        private static Process? LaunchForwardedGame(string[] args, int withGameIndex)
+        {
+            if (withGameIndex < 0 || withGameIndex + 1 >= args.Length)
+                return null;
+
+            string gameExe = args[withGameIndex + 1];
+            if (string.IsNullOrWhiteSpace(gameExe))
+                return null;
+
+            string gameArgs = string.Join(" ", Enumerable.Range(withGameIndex + 2, args.Length - (withGameIndex + 2))
+                .Select(i => QuoteArgIfNeeded(args[i])));
+
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = gameExe,
+                    Arguments = gameArgs,
+                    WorkingDirectory = Path.GetDirectoryName(gameExe) ?? string.Empty,
+                    UseShellExecute = true
+                };
+                return Process.Start(psi);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+                return null;
+            }
+        }
+
+        private static string QuoteArgIfNeeded(string arg)
+        {
+            if (string.IsNullOrEmpty(arg))
+                return "\"\"";
+            if (arg.IndexOfAny(new[] { ' ', '\t', '"' }) < 0)
+                return arg;
+            return "\"" + arg.Replace("\"", "\\\"") + "\"";
         }
     }
 }

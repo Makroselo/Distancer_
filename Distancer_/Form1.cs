@@ -104,6 +104,11 @@ namespace Distancer_
         private System.Windows.Forms.Timer f7StatusTimer;
         private System.Windows.Forms.Timer f8StatusTimer;
 
+        private HelpForm? activeHelpForm;
+        private SettingsForm? activeSettingsForm;
+        private DateTime lastHelpClosedByActivateUtc = DateTime.MinValue;
+        private DateTime lastSettingsClosedByActivateUtc = DateTime.MinValue;
+
         private const int STATUS_TIMEOUT = 15000;
 
         // Coordinate Format
@@ -253,8 +258,43 @@ namespace Distancer_
 
         private void HideToTray()
         {
+            CloseChildPopups(fromMainActivate: false);
             allowShowDisplay = false;
             Hide();
+        }
+
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            CloseChildPopups(fromMainActivate: true);
+        }
+
+        private void CloseChildPopups(bool fromMainActivate)
+        {
+            if (activeHelpForm != null && !activeHelpForm.IsDisposed)
+            {
+                if (fromMainActivate)
+                    lastHelpClosedByActivateUtc = DateTime.UtcNow;
+                activeHelpForm.Close();
+            }
+
+            if (activeSettingsForm != null && !activeSettingsForm.IsDisposed)
+            {
+                if (fromMainActivate)
+                    lastSettingsClosedByActivateUtc = DateTime.UtcNow;
+                activeSettingsForm.Close();
+            }
+        }
+
+        private static void CenterPopupOverOwner(Form popup, Form owner)
+        {
+            popup.StartPosition = FormStartPosition.Manual;
+            int x = owner.Left + (owner.Width - popup.Width) / 2;
+            int y = owner.Top + (owner.Height - popup.Height) / 2;
+            Rectangle workArea = Screen.FromControl(owner).WorkingArea;
+            x = Math.Max(workArea.Left, Math.Min(x, workArea.Right - popup.Width));
+            y = Math.Max(workArea.Top, Math.Min(y, workArea.Bottom - popup.Height));
+            popup.Location = new Point(x, y);
         }
 
         private void ShowFromTray()
@@ -327,14 +367,56 @@ namespace Distancer_
 
         private void btnHelp_Click(object? sender, EventArgs e)
         {
-            using var help = new HelpForm(settings);
-            help.ShowDialog(this);
+            if (DateTime.UtcNow - lastHelpClosedByActivateUtc < TimeSpan.FromMilliseconds(250))
+            {
+                lastHelpClosedByActivateUtc = DateTime.MinValue;
+                return;
+            }
+
+            if (activeHelpForm != null && !activeHelpForm.IsDisposed)
+            {
+                activeHelpForm.Close();
+                return;
+            }
+
+            CloseChildPopups(fromMainActivate: false);
+
+            var help = new HelpForm(settings);
+            help.FormClosed += (_, _) =>
+            {
+                if (ReferenceEquals(activeHelpForm, help))
+                    activeHelpForm = null;
+            };
+            activeHelpForm = help;
+            CenterPopupOverOwner(help, this);
+            help.Show(this);
         }
 
         private void btnSettings_Click(object? sender, EventArgs e)
         {
-            using var settingsForm = new SettingsForm(settings, ApplyThemeAndLanguage);
-            settingsForm.ShowDialog(this);
+            if (DateTime.UtcNow - lastSettingsClosedByActivateUtc < TimeSpan.FromMilliseconds(250))
+            {
+                lastSettingsClosedByActivateUtc = DateTime.MinValue;
+                return;
+            }
+
+            if (activeSettingsForm != null && !activeSettingsForm.IsDisposed)
+            {
+                activeSettingsForm.Close();
+                return;
+            }
+
+            CloseChildPopups(fromMainActivate: false);
+
+            var settingsForm = new SettingsForm(settings, ApplyThemeAndLanguage);
+            settingsForm.FormClosed += (_, _) =>
+            {
+                if (ReferenceEquals(activeSettingsForm, settingsForm))
+                    activeSettingsForm = null;
+            };
+            activeSettingsForm = settingsForm;
+            CenterPopupOverOwner(settingsForm, this);
+            settingsForm.Show(this);
         }
 
         private void ApplyThemeAndLanguage()

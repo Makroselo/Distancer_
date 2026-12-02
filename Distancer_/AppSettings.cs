@@ -178,29 +178,29 @@ namespace Distancer_
             "2. F6 — AutoClicker (20 CPS)\n" +
             "   • Enable F6 in the app (Standby), then press F6 anytime in-game to start or stop clicking.\n\n" +
             "3. Run with Wardogs\n" +
-            "   • Enable it in Settings, click \"Copy & Open Steam\", and paste into Wardogs Launch Options.\n" +
+            "   • Open Settings, click \"Copy & Open Steam\", and paste into Properties → General → Launch Options.\n" +
             "   • Distancer+ will start with the game and close automatically when Wardogs exits.",
 
             "1. F7 & F8 — Havan Mesafe Hesaplayıcı\n" +
-            "   • Wardogs'ta haritayı açın, bir noktaya sağ tıklayıp \"Mark the coordinates\" seçin.\n" +
+            "   • Wardogs'ta haritayı açın, bir noktaya sağ tıklayıp \"Koordinatları işaretle\" (Mark the coordinates) seçin.\n" +
             "   • Oyun içi sohbet koordinatla açıldığında F7 (Havan) veya F8 (Hedef) tuşuna basın.\n" +
             "   • İki koordinat da alındığında mesafe otomatik hesaplanıp sohbete yapıştırılır.\n" +
             "   • Önceki pano içeriğiniz işlem sonunda geri yüklenir.\n\n" +
             "2. F6 — AutoClicker (20 CPS)\n" +
             "   • Uygulamadan F6'yı açın (Beklemede); oyun içinde F6'ya basarak başlatıp durdurabilirsiniz.\n\n" +
             "3. Wardogs ile Çalıştır\n" +
-            "   • Ayarlardan açıp \"Kopyala ve Steam'i Aç\" butonuna basın ve Başlatma Seçenekleri'ne yapıştırın.\n" +
+            "   • Ayarlar'da \"Kopyala ve Steam'i Aç\" butonuna tıklayın ve Özellikler → Genel → Başlatma Seçenekleri alanına yapıştırın.\n" +
             "   • Distancer+ oyunla birlikte açılır ve Wardogs kapanınca otomatik kapanır.",
 
             "1. F7 & F8 — Mörser-Distanzrechner\n" +
-            "   • Öffne die Karte in Wardogs, rechtsklicke auf einen Punkt und wähle \"Mark the coordinates\".\n" +
+            "   • Öffne die Karte in Wardogs, rechtsklicke auf einen Punkt und wähle \"Koordinaten markieren\" (Mark the coordinates).\n" +
             "   • Wenn sich der Chat mit den Koordinaten öffnet, drücke F7 (Mörser) oder F8 (Ziel).\n" +
             "   • Sobald beide erfasst sind, wird die Distanz berechnet und automatisch in den Chat eingefügt.\n" +
             "   • Deine vorherige Zwischenablage wird danach wiederhergestellt.\n\n" +
             "2. F6 — AutoClicker (20 CPS)\n" +
             "   • Aktiviere F6 in der App (Bereit) und drücke im Spiel F6 zum Starten oder Stoppen.\n\n" +
             "3. Mit Wardogs starten\n" +
-            "   • In den Einstellungen aktivieren, \"Kopieren & Steam öffnen\" klicken und in die Startoptionen einfügen.\n" +
+            "   • Öffne Einstellungen, klicke auf \"Kopieren & Steam öffnen\" und füge es unter Eigenschaften → Allgemein → Startoptionen ein.\n" +
             "   • Distancer+ startet mit dem Spiel und beendet sich automatisch, wenn Wardogs geschlossen wird."
         );
 

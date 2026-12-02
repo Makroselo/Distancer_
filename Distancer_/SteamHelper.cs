@@ -11,7 +11,7 @@ namespace Distancer_
     {
         public static string BuildLaunchCommand(string exePath)
         {
-            return $"cmd /c start \"\" \"{exePath}\" --with-game && %command%";
+            return $"\"{exePath}\" --with-game %command%";
         }
 
         /// <summary>
