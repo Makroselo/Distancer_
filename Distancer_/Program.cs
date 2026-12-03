@@ -35,6 +35,9 @@ namespace Distancer_
                 args,
                 a => string.Equals(a, "--with-game", StringComparison.OrdinalIgnoreCase));
             bool launchedWithGame = withGameIndex >= 0;
+            bool forceShow = Array.Exists(
+                args,
+                a => string.Equals(a, "--show", StringComparison.OrdinalIgnoreCase));
 
             using var singleInstanceMutex = new Mutex(true, MutexName, out bool createdNew);
             if (!createdNew)
@@ -64,7 +67,7 @@ namespace Distancer_
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Form1(launchedWithGame));
+            Application.Run(new Form1(launchedWithGame, forceShow));
         }
 
         private static Process? LaunchForwardedGame(string[] args, int withGameIndex)

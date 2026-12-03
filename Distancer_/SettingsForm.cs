@@ -361,9 +361,11 @@ namespace Distancer_
                 btnCopySteam.FlatAppearance.BorderColor = btnBorder;
             }
 
+            Color accentOrange = dark ? Color.FromArgb(251, 146, 60) : Color.FromArgb(234, 88, 12);
+
             ApplyToggleStyle(btnHideWhenStart, settings.HideWhenStart, lang, dark, btnBg, activeBtnFg, dimmed, accentGreen);
             ApplyToggleStyle(btnMinimizeToTray, settings.MinimizeToTray, lang, dark, btnBg, activeBtnFg, dimmed, accentGreen);
-            ApplyToggleStyle(btnAutoUpdate, settings.AutoUpdate, lang, dark, btnBg, activeBtnFg, dimmed, accentGreen);
+            ApplyToggleStyle(btnAutoUpdate, settings.AutoUpdate, lang, dark, btnBg, activeBtnFg, dimmed, accentGreen, accentOrange);
 
             // Theme pills
             ApplySegmentStyle(btnThemeDark, dark, dark, btnBg, activeBtnFg, dimmed, btnBorder, accentGreen);
@@ -437,15 +439,16 @@ namespace Distancer_
             Color btnBg,
             Color activeFg,
             Color dimmed,
-            Color accentGreen)
+            Color accentGreen,
+            Color? offBorder = null)
         {
             button.DarkMode = dark;
             button.BackColor = btnBg;
-            button.Activated = isOn;
+            button.Activated = isOn || offBorder.HasValue;
             button.Text = isOn ? Strings.BtnActive(lang) : Strings.BtnInactive(lang);
-            button.ForeColor = isOn ? activeFg : dimmed;
-            button.BorderColor = isOn ? accentGreen : dimmed;
-            button.FlatAppearance.BorderColor = dimmed;
+            button.ForeColor = isOn ? activeFg : (offBorder ?? dimmed);
+            button.BorderColor = isOn ? accentGreen : (offBorder ?? dimmed);
+            button.FlatAppearance.BorderColor = offBorder ?? dimmed;
         }
 
         private static void ApplySegmentStyle(

@@ -120,7 +120,7 @@ namespace Distancer_
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
         );
 
-        public Form1(bool launchedWithGame = false)
+        public Form1(bool launchedWithGame = false, bool forceShow = false)
         {
             this.launchedWithGame = launchedWithGame;
             InitializeComponent();
@@ -198,7 +198,7 @@ namespace Distancer_
                     ShowFromTray();
             };
 
-            if (settings.HideWhenStart)
+            if (settings.HideWhenStart && !forceShow)
             {
                 allowShowDisplay = false;
             }

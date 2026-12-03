@@ -31,7 +31,7 @@ namespace Distancer_
             }
         }
 
-        public static bool MoveToProgramsAndRestart()
+        public static bool MoveToProgramsAndRestart(bool showOnRestart = true)
         {
             try
             {
@@ -47,12 +47,13 @@ namespace Distancer_
                 string escapedCurrent = currentExe.Replace("'", "''");
                 string escapedTarget = targetExe.Replace("'", "''");
                 int currentPid = Process.GetCurrentProcess().Id;
+                string restartArgsClause = showOnRestart ? " -ArgumentList '--show'" : string.Empty;
 
                 string psScript =
                     $"Wait-Process -Id {currentPid} -ErrorAction SilentlyContinue; " +
                     "Start-Sleep -Milliseconds 250; " +
                     $"Remove-Item -LiteralPath '{escapedCurrent}' -Force -ErrorAction SilentlyContinue; " +
-                    $"if (Test-Path -LiteralPath '{escapedTarget}') {{ Start-Process -FilePath '{escapedTarget}' }}";
+                    $"if (Test-Path -LiteralPath '{escapedTarget}') {{ Start-Process -FilePath '{escapedTarget}'{restartArgsClause} }}";
 
                 string encodedCommand = Convert.ToBase64String(Encoding.Unicode.GetBytes(psScript));
 

@@ -143,7 +143,20 @@ namespace Distancer_
                 string escapedTemp = tempExePath.Replace("'", "''");
                 string escapedCurrent = Application.ExecutablePath.Replace("'", "''");
                 int currentPid = Process.GetCurrentProcess().Id;
-                string restartArgsClause = launchedWithGame ? " -ArgumentList '--with-game'" : string.Empty;
+
+                bool wasVisible = false;
+                if (!owner.IsDisposed && owner.IsHandleCreated)
+                    owner.Invoke((Action)(() => wasVisible = !owner.IsDisposed && owner.Visible));
+
+                var restartArgs = new System.Collections.Generic.List<string>();
+                if (wasVisible)
+                    restartArgs.Add("'--show'");
+                if (launchedWithGame)
+                    restartArgs.Add("'--with-game'");
+
+                string restartArgsClause = restartArgs.Count > 0
+                    ? " -ArgumentList " + string.Join(",", restartArgs)
+                    : string.Empty;
 
                 string psScript =
                     $"Wait-Process -Id {currentPid} -ErrorAction SilentlyContinue; " +
