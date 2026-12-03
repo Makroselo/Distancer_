@@ -18,6 +18,7 @@
         private Elegant.RButton rButton1;
         private Elegant.RButton btnHelp;
         private Elegant.RButton btnSettings;
+        private Elegant.RButton btnSteam;
 
         protected override void Dispose(bool disposing)
         {
@@ -43,6 +44,7 @@
             this.rButton1 = new Elegant.RButton();
             this.btnHelp = new Elegant.RButton();
             this.btnSettings = new Elegant.RButton();
+            this.btnSteam = new Elegant.RButton();
             this.SuspendLayout();
             // 
             // lblF7Title
@@ -254,6 +256,30 @@
             this.btnSettings.UseVisualStyleBackColor = false;
             this.btnSettings.Click += new System.EventHandler(this.btnSettings_Click);
             // 
+            // btnSteam
+            // 
+            this.btnSteam.Activated = false;
+            this.btnSteam.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(43)))), ((int)(((byte)(43)))), ((int)(((byte)(43)))));
+            this.btnSteam.BorderColor = System.Drawing.Color.Gray;
+            this.btnSteam.Borderless = false;
+            this.btnSteam.BorderRadius = 6;
+            this.btnSteam.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.btnSteam.DarkMode = true;
+            this.btnSteam.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnSteam.FlatTheme = false;
+            this.btnSteam.Font = new System.Drawing.Font("Segoe UI", 9F);
+            this.btnSteam.ForeColor = System.Drawing.Color.White;
+            this.btnSteam.Location = new System.Drawing.Point(107, 311);
+            this.btnSteam.Margin = new System.Windows.Forms.Padding(4);
+            this.btnSteam.Name = "btnSteam";
+            this.btnSteam.Secondary = false;
+            this.btnSteam.Size = new System.Drawing.Size(34, 34);
+            this.btnSteam.TabIndex = 12;
+            this.btnSteam.Text = "";
+            this.btnSteam.UseMnemonic = false;
+            this.btnSteam.UseVisualStyleBackColor = false;
+            this.btnSteam.Click += new System.EventHandler(this.btnSteam_Click);
+            // 
             // Form1
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(144F, 144F);
@@ -265,6 +291,7 @@
             this.Controls.Add(this.rButton1);
             this.Controls.Add(this.btnHelp);
             this.Controls.Add(this.btnSettings);
+            this.Controls.Add(this.btnSteam);
             this.Controls.Add(this.lblF7Title);
             this.Controls.Add(this.lblF7Status);
             this.Controls.Add(this.txtF7);

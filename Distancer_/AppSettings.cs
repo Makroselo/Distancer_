@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using System;
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Distancer_
 {
@@ -20,8 +21,10 @@ namespace Distancer_
         public bool RunWithWardogs { get; set; } = false;
         public bool HideWhenStart { get; set; } = false;
         public bool MinimizeToTray { get; set; } = false;
+        public bool AutoUpdate { get; set; } = true;
+        public bool InstallPromptShown { get; set; } = false;
         public bool DarkTheme { get; set; } = true;
-        public AppLanguage Language { get; set; } = AppLanguage.En;
+        public AppLanguage Language { get; set; } = DetectSystemLanguage();
 
         public static AppSettings Load()
         {
@@ -46,6 +49,12 @@ namespace Distancer_
 
                 if (key.GetValue("MinimizeToTray") is int mt)
                     settings.MinimizeToTray = mt == 1;
+
+                if (key.GetValue("AutoUpdate") is int au)
+                    settings.AutoUpdate = au == 1;
+
+                if (key.GetValue("InstallPromptShown") is int ip)
+                    settings.InstallPromptShown = ip == 1;
 
                 if (key.GetValue("DarkTheme") is int dt)
                     settings.DarkTheme = dt == 1;
@@ -74,6 +83,8 @@ namespace Distancer_
                 key.SetValue("RunWithWardogs", RunWithWardogs ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("HideWhenStart", HideWhenStart ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("MinimizeToTray", MinimizeToTray ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("AutoUpdate", AutoUpdate ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("InstallPromptShown", InstallPromptShown ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("DarkTheme", DarkTheme ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("Language", LanguageToCode(Language), RegistryValueKind.String);
             }
@@ -81,6 +92,16 @@ namespace Distancer_
             {
                 Debug.WriteLine(ex);
             }
+        }
+
+        public static AppLanguage DetectSystemLanguage()
+        {
+            return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant() switch
+            {
+                "tr" => AppLanguage.Tr,
+                "de" => AppLanguage.De,
+                _ => AppLanguage.En
+            };
         }
 
         public static AppLanguage ParseLanguage(string? code)
@@ -162,6 +183,7 @@ namespace Distancer_
             "Kopiert! Steam > Wardogs > Eigenschaften > Allgemein > Startoptionen");
         public static string HideWhenStart(AppLanguage l) => Pick(l, "Hide when start", "Başlangıçta gizle", "Beim Start ausblenden");
         public static string MinimizeToTray(AppLanguage l) => Pick(l, "Minimize to tray", "Küçültünce tepsiye gönder", "In den Tray minimieren");
+        public static string AutoUpdate(AppLanguage l) => Pick(l, "Auto update", "Otomatik güncelle", "Auto-Update");
         public static string ThemeLabel(AppLanguage l) => Pick(l, "Theme", "Tema", "Design");
         public static string ThemeDark(AppLanguage l) => Pick(l, "Dark", "Koyu", "Dunkel");
         public static string ThemeLight(AppLanguage l) => Pick(l, "Light", "Açık", "Hell");
@@ -218,5 +240,87 @@ namespace Distancer_
             $"Failed to download update:\n{error}",
             $"Güncelleme indirilirken hata oluştu:\n{error}",
             $"Fehler beim Herunterladen des Updates:\n{error}");
+
+        public static string SteamPathMismatchTitle(AppLanguage l) => Pick(l,
+            "Steam Launch Path Mismatch",
+            "Steam Başlatma Yolu Uyuşmuyor",
+            "Steam-Startpfad stimmt nicht überein");
+        public static string SteamPathMismatchMessage(AppLanguage l, string configuredPath) => Pick(l,
+            $"Wardogs Steam Launch Options points to a different location:\n{configuredPath}\n\n" +
+            "Because Distancer+ was moved, launching with Wardogs from Steam will not work until you update it.\n\n" +
+            "Copy the new command and open Steam Launch Options now?",
+            $"Steam'deki Wardogs Başlatma Seçenekleri farklı bir konumu gösteriyor:\n{configuredPath}\n\n" +
+            "Distancer+ taşındığı için Steam üzerinden Wardogs ile otomatik başlatma çalışmayacaktır.\n\n" +
+            "Yeni komutu kopyalayıp Steam Başlatma Seçenekleri'ni açmak ister misiniz?",
+            $"Die Steam-Startoptionen für Wardogs verweisen auf einen anderen Pfad:\n{configuredPath}\n\n" +
+            "Da Distancer+ verschoben wurde, funktioniert der Start mit Wardogs über Steam erst nach einer Aktualisierung.\n\n" +
+            "Neuen Befehl kopieren und Steam-Startoptionen jetzt öffnen?");
+
+        public static string MoveToProgramsBtn(AppLanguage l) => Pick(l,
+            "Run recommended setup",
+            "Önerilen kurulumu yap",
+            "Empfohlene Einrichtung starten");
+        public static string OpenFolderTooltip(AppLanguage l) => Pick(l,
+            "Open file location",
+            "Dosya konumunu aç",
+            "Dateipfad öffnen");
+        public static string OpenInSteamTooltip(AppLanguage l) => Pick(l,
+            "Open Wardogs in Steam",
+            "Wardogs'u Steam'de aç",
+            "Wardogs in Steam öffnen");
+        public static string MovePromptTitle(AppLanguage l) => Pick(l,
+            "Recommended Setup",
+            "Önerilen Kurulum",
+            "Empfohlene Einrichtung");
+        public static string MovePromptMessage(AppLanguage l, string targetDir) => Pick(l,
+            "Would you like to run a quick recommended setup?\n\n" +
+            "• Configure Steam to launch Distancer+ with Wardogs\n" +
+            "• Enable Hide when start, Minimize to tray & Auto update\n" +
+            $"• Move Distancer+ into:\n  {targetDir}",
+            "Birlikte hızlı bir kurulum yapalım mı?\n\n" +
+            "• Wardogs ile otomatik başlatma için Steam ayarlanır\n" +
+            "• Başlangıçta gizle, tepsiye gönder ve otomatik güncelleme açılır\n" +
+            $"• Distancer+ şu klasöre taşınır:\n  {targetDir}",
+            "Möchtest du eine schnelle empfohlene Einrichtung durchführen?\n\n" +
+            "• Steam für den automatischen Start mit Wardogs einrichten\n" +
+            "• Beim Start ausblenden, Tray & Auto-Update aktivieren\n" +
+            $"• Distancer+ verschieben nach:\n  {targetDir}");
+        public static string MoveFailedMessage(AppLanguage l) => Pick(l,
+            "Could not move the file to the Programs folder.",
+            "Dosya Programs klasörüne taşınamadı.",
+            "Datei konnte nicht in den Programme-Ordner verschoben werden.");
+
+        public static string QuickSetupBody(AppLanguage l) => Pick(l,
+            "When you click \"Send to Steam\":\n\n" +
+            "1. The launch command for the Programs folder will be copied to your clipboard.\n" +
+            "2. Wardogs Properties will open in Steam.\n" +
+            "3. Paste it (Ctrl+V) into General → Launch Options (at the bottom) and close Properties.\n\n" +
+            "Once Steam saves the command, recommended settings will be enabled and Distancer+ will move automatically.",
+            "\"Steam'e Yolla\" butonuna bastığında:\n\n" +
+            "1. Programs klasörüne ait başlatma komutunu panona kopyalayacağım.\n" +
+            "2. Steam'de Wardogs Özellikler penceresi açılacak.\n" +
+            "3. Genel → Başlatma Seçenekleri (en altta) kutusuna Ctrl+V ile yapıştırıp pencereyi kapat.\n\n" +
+            "Yapıştırdığın algılandığında önerilen tüm ayarlar açılacak ve Distancer+ otomatik olarak Programs klasörüne taşınacak.",
+            "Wenn du auf \"An Steam senden\" klickst:\n\n" +
+            "1. Der Startbefehl für den Programme-Ordner wird in die Zwischenablage kopiert.\n" +
+            "2. Die Wardogs-Eigenschaften öffnen sich in Steam.\n" +
+            "3. Füge ihn (Strg+V) unter Allgemein → Startoptionen (unten) ein und schließe das Fenster.\n\n" +
+            "Sobald der Befehl erkannt wird, werden alle empfohlenen Einstellungen aktiviert und Distancer+ automatisch verschoben.");
+        public static string SendToSteamBtn(AppLanguage l) => Pick(l,
+            "Send to Steam",
+            "Steam'e Yolla",
+            "An Steam senden");
+        public static string QuickSetupWaiting(AppLanguage l) => Pick(l,
+            "Copied! Waiting for paste in Steam Launch Options...",
+            "Kopyalandı! Steam Başlatma Seçenekleri'ne yapıştırman bekleniyor...",
+            "Kopiert! Warte auf Einfügen in den Steam-Startoptionen...");
+        public static string QuickSetupDone(AppLanguage l) => Pick(l,
+            "Steam setup detected! All recommended settings have been enabled and Distancer+ will now move to the Programs folder.",
+            "Steam ayarı algılandı! Önerilen tüm ayarlar açıldı ve Distancer+ şimdi Programs klasörüne taşınıyor.",
+            "Steam-Einrichtung erkannt! Alle empfohlenen Einstellungen wurden aktiviert und Distancer+ wird jetzt in den Programme-Ordner verschoben.");
+        public static string CancelBtn(AppLanguage l) => Pick(l,
+            "Cancel",
+            "İptal",
+            "Abbrechen");
     }
 }

@@ -108,6 +108,8 @@ namespace Distancer_
         private SettingsForm? activeSettingsForm;
         private DateTime lastHelpClosedByActivateUtc = DateTime.MinValue;
         private DateTime lastSettingsClosedByActivateUtc = DateTime.MinValue;
+        private readonly ToolTip mainToolTip = new ToolTip();
+        private System.Windows.Forms.Timer? wardogsUiTimer;
 
         private const int STATUS_TIMEOUT = 15000;
 
@@ -308,6 +310,7 @@ namespace Distancer_
 
             SetForegroundWindow(Handle);
             Activate();
+            UpdateSteamButtonVisibility();
         }
 
         private void InitializeStartupTasks()
@@ -339,6 +342,15 @@ namespace Distancer_
                 UpdateAutoClickerStatus();
             }
 
+            UpdateSteamButtonVisibility();
+            wardogsUiTimer = new System.Windows.Forms.Timer { Interval = 3000 };
+            wardogsUiTimer.Tick += (s, e) =>
+            {
+                if (Visible)
+                    UpdateSteamButtonVisibility();
+            };
+            wardogsUiTimer.Start();
+
             if (launchedWithGame)
             {
                 wardogsSeenRunning = SteamHelper.IsWardogsRunning();
@@ -359,9 +371,47 @@ namespace Distancer_
                 wardogsWatchTimer.Start();
             }
 
+            if (!launchedWithGame && Visible && !settings.InstallPromptShown && !InstallHelper.IsInstalledInPrograms())
+            {
+                settings.InstallPromptShown = true;
+                settings.Save();
+
+                DialogResult moveChoice = MessageBox.Show(
+                    this,
+                    Strings.MovePromptMessage(settings.Language, InstallHelper.TargetDirectory),
+                    Strings.MovePromptTitle(settings.Language),
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+
+                if (moveChoice == DialogResult.Yes)
+                {
+                    using var quickSetup = new QuickSetupForm(settings, ApplyThemeAndLanguage);
+                    quickSetup.ShowDialog(this);
+                    if (IsDisposed)
+                        return;
+                }
+            }
+
+            if (!launchedWithGame && Visible &&
+                SteamHelper.HasMismatchedWardogsLaunchPath(Application.ExecutablePath, out string? configuredSteamExe))
+            {
+                DialogResult updateChoice = MessageBox.Show(
+                    this,
+                    Strings.SteamPathMismatchMessage(settings.Language, configuredSteamExe ?? string.Empty),
+                    Strings.SteamPathMismatchTitle(settings.Language),
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+
+                if (updateChoice == DialogResult.Yes)
+                {
+                    Clipboard.SetText(SteamHelper.BuildLaunchCommand(Application.ExecutablePath));
+                    SteamHelper.TryOpenWardogsLaunchOptions();
+                }
+            }
+
 #if !DEBUG
             if (!Debugger.IsAttached)
-                _ = AutoUpdater.CheckForUpdatesAsync(this, settings.Language);
+                _ = AutoUpdater.CheckForUpdatesAsync(this, settings.Language, settings.AutoUpdate, launchedWithGame);
 #endif
         }
 
@@ -390,6 +440,18 @@ namespace Distancer_
             activeHelpForm = help;
             CenterPopupOverOwner(help, this);
             help.Show(this);
+        }
+
+        private void btnSteam_Click(object? sender, EventArgs e)
+        {
+            SteamHelper.OpenWardogsInLibrary();
+        }
+
+        private void UpdateSteamButtonVisibility()
+        {
+            bool shouldShow = !SteamHelper.IsWardogsRunning();
+            if (btnSteam.Visible != shouldShow)
+                btnSteam.Visible = shouldShow;
         }
 
         private void btnSettings_Click(object? sender, EventArgs e)
@@ -461,6 +523,17 @@ namespace Distancer_
             Image? oldGear = btnSettings.Image;
             btnSettings.Image = CreateGearIcon(formFg, Math.Max(16, (int)Math.Round(btnSettings.Height * 0.55)));
             oldGear?.Dispose();
+
+            btnSteam.DarkMode = dark;
+            btnSteam.BackColor = btnBg;
+            btnSteam.ForeColor = formFg;
+            btnSteam.FlatAppearance.BorderColor = btnBorder;
+            btnSteam.Text = string.Empty;
+            btnSteam.ImageAlign = ContentAlignment.MiddleCenter;
+            Image? oldSteam = btnSteam.Image;
+            btnSteam.Image = CreateSteamIcon(formFg, Math.Max(16, (int)Math.Round(btnSteam.Height * 0.56)));
+            oldSteam?.Dispose();
+            mainToolTip.SetToolTip(btnSteam, Strings.OpenInSteamTooltip(lang));
 
             rButton1.DarkMode = dark;
             rButton1.BackColor = btnBg;
@@ -1065,6 +1138,9 @@ namespace Distancer_
 
             f7StatusTimer?.Dispose();
             f8StatusTimer?.Dispose();
+            wardogsUiTimer?.Stop();
+            wardogsUiTimer?.Dispose();
+            mainToolTip.Dispose();
 
             trayIcon.Visible = false;
             trayIcon.Dispose();
@@ -1072,6 +1148,8 @@ namespace Distancer_
 
             btnSettings.Image?.Dispose();
             btnSettings.Image = null;
+            btnSteam.Image?.Dispose();
+            btnSteam.Image = null;
 
             base.OnFormClosed(e);
         }
@@ -1114,6 +1192,38 @@ namespace Distancer_
             };
             g.DrawPolygon(pen, points.ToArray());
             g.DrawEllipse(pen, cx - holeR, cy - holeR, holeR * 2f, holeR * 2f);
+
+            return bmp;
+        }
+
+        private static Bitmap CreateSteamIcon(Color color, int size)
+        {
+            var bmp = new Bitmap(size, size);
+            using Graphics g = Graphics.FromImage(bmp);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Color.Transparent);
+
+            float s = size / 18f;
+            float stroke = Math.Max(1.35f, size / 13f);
+
+            using var pen = new Pen(color, stroke)
+            {
+                StartCap = System.Drawing.Drawing2D.LineCap.Round,
+                EndCap = System.Drawing.Drawing2D.LineCap.Round,
+                LineJoin = System.Drawing.Drawing2D.LineJoin.Round
+            };
+            using var brush = new SolidBrush(color);
+
+            // Outer badge circle
+            g.DrawEllipse(pen, 1.8f * s, 1.8f * s, 14.4f * s, 14.4f * s);
+            // Upper-right crank circle + inner dot
+            g.DrawEllipse(pen, 9.2f * s, 4.4f * s, 4.2f * s, 4.2f * s);
+            g.FillEllipse(brush, 10.6f * s, 5.8f * s, 1.4f * s, 1.4f * s);
+            // Lower-left pivot circle
+            g.DrawEllipse(pen, 5.2f * s, 9.8f * s, 3.6f * s, 3.6f * s);
+            // Connecting crank arm & entry shaft from left rim
+            g.DrawLine(pen, 1.9f * s, 9.5f * s, 5.4f * s, 11.2f * s);
+            g.DrawLine(pen, 7.9f * s, 10.2f * s, 9.7f * s, 7.6f * s);
 
             return bmp;
         }

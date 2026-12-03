@@ -16,9 +16,13 @@ namespace Distancer_
         private const string UserAgent = "Distancer_-Updater";
 
         /// <summary>
-        /// Checks GitHub Releases in the background and prompts the user to update if a newer version exists.
+        /// Checks GitHub Releases in the background and either updates silently or prompts the user if a newer version exists.
         /// </summary>
-        public static async Task CheckForUpdatesAsync(Form owner, AppLanguage language = AppLanguage.En)
+        public static async Task CheckForUpdatesAsync(
+            Form owner,
+            AppLanguage language = AppLanguage.En,
+            bool silentAutoUpdate = false,
+            bool launchedWithGame = false)
         {
             try
             {
@@ -35,25 +39,28 @@ namespace Distancer_
                 if (owner.IsDisposed || !owner.IsHandleCreated)
                     return;
 
-                DialogResult choice = DialogResult.No;
-                owner.Invoke((Action)(() =>
+                if (!silentAutoUpdate)
                 {
-                    if (!owner.IsDisposed)
+                    DialogResult choice = DialogResult.No;
+                    owner.Invoke((Action)(() =>
                     {
-                        IWin32Window? dialogOwner = owner.Visible ? owner : null;
-                        choice = MessageBox.Show(
-                            dialogOwner,
-                            Strings.UpdateAvailableMessage(language, latest.Version.ToString(3), currentVersion.ToString(3)),
-                            Strings.UpdateAvailableTitle(language),
-                            MessageBoxButtons.YesNo,
-                            MessageBoxIcon.Information);
-                    }
-                }));
+                        if (!owner.IsDisposed)
+                        {
+                            IWin32Window? dialogOwner = owner.Visible ? owner : null;
+                            choice = MessageBox.Show(
+                                dialogOwner,
+                                Strings.UpdateAvailableMessage(language, latest.Version.ToString(3), currentVersion.ToString(3)),
+                                Strings.UpdateAvailableTitle(language),
+                                MessageBoxButtons.YesNo,
+                                MessageBoxIcon.Information);
+                        }
+                    }));
 
-                if (choice != DialogResult.Yes)
-                    return;
+                    if (choice != DialogResult.Yes)
+                        return;
+                }
 
-                await DownloadAndApplyUpdateAsync(owner, latest.DownloadUrl, language).ConfigureAwait(false);
+                await DownloadAndApplyUpdateAsync(owner, latest.DownloadUrl, language, silentAutoUpdate, launchedWithGame).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -108,7 +115,12 @@ namespace Distancer_
             return new ReleaseInfo(parsedVersion, exeMatch.Groups[1].Value);
         }
 
-        private static async Task DownloadAndApplyUpdateAsync(Form owner, string downloadUrl, AppLanguage language)
+        private static async Task DownloadAndApplyUpdateAsync(
+            Form owner,
+            string downloadUrl,
+            AppLanguage language,
+            bool silent,
+            bool launchedWithGame)
         {
             string tempExePath = Path.Combine(Path.GetTempPath(), $"Distancer_update_{Guid.NewGuid():N}.exe");
 
@@ -123,13 +135,15 @@ namespace Distancer_
                 if (!IsValidExecutable(tempExePath))
                 {
                     TryDeleteFile(tempExePath);
-                    ShowErrorOnUi(owner, Strings.UpdateInvalidExe(language), language);
+                    if (!silent)
+                        ShowErrorOnUi(owner, Strings.UpdateInvalidExe(language), language);
                     return;
                 }
 
                 string escapedTemp = tempExePath.Replace("'", "''");
                 string escapedCurrent = Application.ExecutablePath.Replace("'", "''");
                 int currentPid = Process.GetCurrentProcess().Id;
+                string restartArgsClause = launchedWithGame ? " -ArgumentList '--with-game'" : string.Empty;
 
                 string psScript =
                     $"Wait-Process -Id {currentPid} -ErrorAction SilentlyContinue; " +
@@ -140,7 +154,7 @@ namespace Distancer_
                     "    break " +
                     "  } catch { Start-Sleep -Milliseconds 400 } " +
                     "} " +
-                    $"if (Test-Path -LiteralPath '{escapedCurrent}') {{ Start-Process -FilePath '{escapedCurrent}' }}";
+                    $"if (Test-Path -LiteralPath '{escapedCurrent}') {{ Start-Process -FilePath '{escapedCurrent}'{restartArgsClause} }}";
 
                 string encodedCommand = Convert.ToBase64String(Encoding.Unicode.GetBytes(psScript));
 
@@ -163,7 +177,10 @@ namespace Distancer_
             catch (Exception ex)
             {
                 TryDeleteFile(tempExePath);
-                ShowErrorOnUi(owner, Strings.UpdateDownloadFailed(language, ex.Message), language);
+                if (!silent)
+                    ShowErrorOnUi(owner, Strings.UpdateDownloadFailed(language, ex.Message), language);
+                else
+                    Debug.WriteLine($"Silent AutoUpdater failed: {ex}");
             }
         }
 

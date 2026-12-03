@@ -1,6 +1,7 @@
 using Elegant;
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -16,15 +17,21 @@ namespace Distancer_
         private readonly Action onChanged;
         private bool steamCopied;
 
-        private readonly Label lblRunWithWardogs;
-        private readonly RButton btnCopySteam;
-        private readonly Label lblSteamInfo;
+        private readonly RButton? btnMoveToPrograms;
+        private readonly ToolTip toolTip = new ToolTip();
+
+        private readonly Label? lblRunWithWardogs;
+        private readonly RButton? btnCopySteam;
+        private readonly Label? lblSteamInfo;
 
         private readonly Label lblHideWhenStart;
         private readonly RButton btnHideWhenStart;
 
         private readonly Label lblMinimizeToTray;
         private readonly RButton btnMinimizeToTray;
+
+        private readonly Label lblAutoUpdate;
+        private readonly RButton btnAutoUpdate;
 
         private readonly Label lblTheme;
         private readonly RButton btnThemeDark;
@@ -35,6 +42,7 @@ namespace Distancer_
         private readonly RButton btnLangTr;
         private readonly RButton btnLangDe;
 
+        private readonly RButton btnOpenFolder;
         private readonly RButton btnClose;
 
         public SettingsForm(AppSettings settings, Action onChanged)
@@ -42,36 +50,69 @@ namespace Distancer_
             this.settings = settings;
             this.onChanged = onChanged;
 
+            bool showMoveToPrograms = !InstallHelper.IsInstalledInPrograms();
+            bool showSteamSection = !SteamHelper.IsWardogsConfiguredForPath(Application.ExecutablePath);
+
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(420, 396);
             Font = new Font("Segoe UI", 9F);
 
-            // 1. Run with Wardogs (Copy & Open Steam + paste location hint)
-            lblRunWithWardogs = CreateRowLabel(20);
+            int y = 20;
 
-            btnCopySteam = new RButton
+            if (showMoveToPrograms)
             {
-                Location = new Point(27, 47),
-                Size = new Size(366, 32),
-                BorderRadius = 6,
-                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold)
-            };
-            btnCopySteam.Click += OnCopySteamClick;
+                btnMoveToPrograms = new RButton
+                {
+                    Location = new Point(27, 18),
+                    Size = new Size(366, 34),
+                    BorderRadius = 6,
+                    Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                    Activated = true
+                };
+                btnMoveToPrograms.Click += (s, e) =>
+                {
+                    using var quickSetup = new QuickSetupForm(settings, () =>
+                    {
+                        ApplyLocalizationAndTheme();
+                        onChanged();
+                    });
+                    quickSetup.ShowDialog(this);
+                };
+                Controls.Add(btnMoveToPrograms);
+                y += 46;
+            }
 
-            lblSteamInfo = new Label
+            // 1. Run with Wardogs (shown only when Steam isn't already configured for this exe)
+            if (showSteamSection)
             {
-                Location = new Point(27, 84),
-                Size = new Size(366, 20),
-                Font = new Font("Segoe UI", 8F)
-            };
+                lblRunWithWardogs = CreateRowLabel(y);
+
+                btnCopySteam = new RButton
+                {
+                    Location = new Point(27, y + 27),
+                    Size = new Size(366, 32),
+                    BorderRadius = 6,
+                    Font = new Font("Segoe UI", 8.5F, FontStyle.Bold)
+                };
+                btnCopySteam.Click += OnCopySteamClick;
+
+                lblSteamInfo = new Label
+                {
+                    Location = new Point(27, y + 64),
+                    Size = new Size(366, 20),
+                    Font = new Font("Segoe UI", 8F)
+                };
+
+                Controls.AddRange(new Control[] { lblRunWithWardogs, btnCopySteam, lblSteamInfo });
+                y += 98;
+            }
 
             // 2. Hide when start (always available)
-            lblHideWhenStart = CreateRowLabel(118);
-            btnHideWhenStart = CreateToggleButton(277, 113);
+            lblHideWhenStart = CreateRowLabel(y);
+            btnHideWhenStart = CreateToggleButton(277, y - 5);
             btnHideWhenStart.Click += (s, e) =>
             {
                 settings.HideWhenStart = !settings.HideWhenStart;
@@ -79,10 +120,11 @@ namespace Distancer_
                 ApplyLocalizationAndTheme();
                 onChanged();
             };
+            y += 44;
 
             // 3. Minimize to tray
-            lblMinimizeToTray = CreateRowLabel(162);
-            btnMinimizeToTray = CreateToggleButton(277, 157);
+            lblMinimizeToTray = CreateRowLabel(y);
+            btnMinimizeToTray = CreateToggleButton(277, y - 5);
             btnMinimizeToTray.Click += (s, e) =>
             {
                 settings.MinimizeToTray = !settings.MinimizeToTray;
@@ -90,47 +132,73 @@ namespace Distancer_
                 ApplyLocalizationAndTheme();
                 onChanged();
             };
+            y += 44;
 
-            // 4. Theme (G-Helper segmented pills)
-            lblTheme = CreateRowLabel(206);
+            // 4. Auto update
+            lblAutoUpdate = CreateRowLabel(y);
+            btnAutoUpdate = CreateToggleButton(277, y - 5);
+            btnAutoUpdate.Click += (s, e) =>
+            {
+                settings.AutoUpdate = !settings.AutoUpdate;
+                settings.Save();
+                ApplyLocalizationAndTheme();
+                onChanged();
+            };
+            y += 44;
 
-            btnThemeDark = CreateSegmentButton(27, 233, 179);
+            // 5. Theme (G-Helper segmented pills)
+            lblTheme = CreateRowLabel(y);
+
+            btnThemeDark = CreateSegmentButton(27, y + 27, 179);
             btnThemeDark.Click += (s, e) => SetTheme(true);
 
-            btnThemeLight = CreateSegmentButton(214, 233, 179);
+            btnThemeLight = CreateSegmentButton(214, y + 27, 179);
             btnThemeLight.Click += (s, e) => SetTheme(false);
+            y += 74;
 
-            // 5. Language (Blue G-Helper segmented pills)
-            lblLanguage = CreateRowLabel(280);
+            // 6. Language (Blue G-Helper segmented pills)
+            lblLanguage = CreateRowLabel(y);
 
-            btnLangEn = CreateSegmentButton(27, 307, 117);
+            btnLangEn = CreateSegmentButton(27, y + 27, 117);
             btnLangEn.Click += (s, e) => SetLanguage(AppLanguage.En);
 
-            btnLangTr = CreateSegmentButton(151, 307, 118);
+            btnLangTr = CreateSegmentButton(151, y + 27, 118);
             btnLangTr.Click += (s, e) => SetLanguage(AppLanguage.Tr);
 
-            btnLangDe = CreateSegmentButton(276, 307, 117);
+            btnLangDe = CreateSegmentButton(276, y + 27, 117);
             btnLangDe.Click += (s, e) => SetLanguage(AppLanguage.De);
+            y += 72;
+
+            // Open file location button (bottom-left)
+            btnOpenFolder = new RButton
+            {
+                Location = new Point(27, y),
+                Size = new Size(34, 32),
+                BorderRadius = 6,
+                ImageAlign = ContentAlignment.MiddleCenter
+            };
+            btnOpenFolder.Click += (s, e) => InstallHelper.OpenCurrentLocation();
 
             // Close button
             btnClose = new RButton
             {
-                Location = new Point(293, 352),
+                Location = new Point(293, y),
                 Size = new Size(100, 32),
                 BorderRadius = 6,
                 Font = new Font("Segoe UI", 8.5F, FontStyle.Bold)
             };
             btnClose.Click += (s, e) => Close();
 
+            ClientSize = new Size(420, y + 44);
+
             Controls.AddRange(new Control[]
             {
-                lblRunWithWardogs,
-                btnCopySteam,
-                lblSteamInfo,
                 lblHideWhenStart,
                 btnHideWhenStart,
                 lblMinimizeToTray,
                 btnMinimizeToTray,
+                lblAutoUpdate,
+                btnAutoUpdate,
                 lblTheme,
                 btnThemeDark,
                 btnThemeLight,
@@ -138,6 +206,7 @@ namespace Distancer_
                 btnLangEn,
                 btnLangTr,
                 btnLangDe,
+                btnOpenFolder,
                 btnClose
             });
 
@@ -189,12 +258,15 @@ namespace Distancer_
 
             bool openedProperties = SteamHelper.TryOpenWardogsLaunchOptions();
             steamCopied = true;
-            lblSteamInfo.Text = openedProperties
-                ? Strings.SteamCopiedFound(settings.Language)
-                : Strings.SteamCopiedNotFound(settings.Language);
-            lblSteamInfo.ForeColor = settings.DarkTheme
-                ? Color.FromArgb(155, 215, 155)
-                : Color.FromArgb(30, 125, 55);
+            if (lblSteamInfo != null)
+            {
+                lblSteamInfo.Text = openedProperties
+                    ? Strings.SteamCopiedFound(settings.Language)
+                    : Strings.SteamCopiedNotFound(settings.Language);
+                lblSteamInfo.ForeColor = settings.DarkTheme
+                    ? Color.FromArgb(155, 215, 155)
+                    : Color.FromArgb(30, 125, 55);
+            }
         }
 
         private void SetTheme(bool dark)
@@ -225,13 +297,16 @@ namespace Distancer_
             bool dark = settings.DarkTheme;
 
             Text = Strings.SettingsTitle(lang);
-            lblRunWithWardogs.Text = Strings.RunWithWardogs(lang);
-            btnCopySteam.Text = Strings.CopyOpenSteam(lang);
-            if (!steamCopied)
+            if (lblRunWithWardogs != null)
+                lblRunWithWardogs.Text = Strings.RunWithWardogs(lang);
+            if (btnCopySteam != null)
+                btnCopySteam.Text = Strings.CopyOpenSteam(lang);
+            if (lblSteamInfo != null && !steamCopied)
                 lblSteamInfo.Text = Strings.SteamHint(lang);
 
             lblHideWhenStart.Text = Strings.HideWhenStart(lang);
             lblMinimizeToTray.Text = Strings.MinimizeToTray(lang);
+            lblAutoUpdate.Text = Strings.AutoUpdate(lang);
             lblTheme.Text = Strings.ThemeLabel(lang);
             btnThemeDark.Text = Strings.ThemeDark(lang);
             btnThemeLight.Text = Strings.ThemeLight(lang);
@@ -240,6 +315,9 @@ namespace Distancer_
             btnLangTr.Text = "Türkçe";
             btnLangDe.Text = "Deutsch";
             btnClose.Text = Strings.CloseBtn(lang);
+            toolTip.SetToolTip(btnOpenFolder, Strings.OpenFolderTooltip(lang));
+            if (btnMoveToPrograms != null)
+                btnMoveToPrograms.Text = Strings.MoveToProgramsBtn(lang);
 
             Color bg = dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(243, 244, 248);
             Color fg = dark ? Color.FromArgb(240, 240, 240) : Color.FromArgb(28, 28, 34);
@@ -256,20 +334,36 @@ namespace Distancer_
             BackColor = bg;
             ForeColor = fg;
 
-            lblRunWithWardogs.ForeColor = fg;
+            if (lblRunWithWardogs != null)
+                lblRunWithWardogs.ForeColor = fg;
             lblHideWhenStart.ForeColor = fg;
             lblMinimizeToTray.ForeColor = fg;
+            lblAutoUpdate.ForeColor = fg;
             lblTheme.ForeColor = fg;
             lblLanguage.ForeColor = fg;
-            lblSteamInfo.ForeColor = infoColor;
+            if (lblSteamInfo != null)
+                lblSteamInfo.ForeColor = infoColor;
 
-            btnCopySteam.DarkMode = dark;
-            btnCopySteam.BackColor = btnBg;
-            btnCopySteam.ForeColor = activeBtnFg;
-            btnCopySteam.FlatAppearance.BorderColor = btnBorder;
+            if (btnMoveToPrograms != null)
+            {
+                btnMoveToPrograms.DarkMode = dark;
+                btnMoveToPrograms.BackColor = btnBg;
+                btnMoveToPrograms.ForeColor = activeBtnFg;
+                btnMoveToPrograms.BorderColor = accentBlue;
+                btnMoveToPrograms.FlatAppearance.BorderColor = accentBlue;
+            }
+
+            if (btnCopySteam != null)
+            {
+                btnCopySteam.DarkMode = dark;
+                btnCopySteam.BackColor = btnBg;
+                btnCopySteam.ForeColor = activeBtnFg;
+                btnCopySteam.FlatAppearance.BorderColor = btnBorder;
+            }
 
             ApplyToggleStyle(btnHideWhenStart, settings.HideWhenStart, lang, dark, btnBg, activeBtnFg, dimmed, accentGreen);
             ApplyToggleStyle(btnMinimizeToTray, settings.MinimizeToTray, lang, dark, btnBg, activeBtnFg, dimmed, accentGreen);
+            ApplyToggleStyle(btnAutoUpdate, settings.AutoUpdate, lang, dark, btnBg, activeBtnFg, dimmed, accentGreen);
 
             // Theme pills
             ApplySegmentStyle(btnThemeDark, dark, dark, btnBg, activeBtnFg, dimmed, btnBorder, accentGreen);
@@ -280,12 +374,59 @@ namespace Distancer_
             ApplySegmentStyle(btnLangTr, lang == AppLanguage.Tr, dark, btnBg, activeBtnFg, dimmed, btnBorder, accentBlue);
             ApplySegmentStyle(btnLangDe, lang == AppLanguage.De, dark, btnBg, activeBtnFg, dimmed, btnBorder, accentBlue);
 
+            btnOpenFolder.DarkMode = dark;
+            btnOpenFolder.BackColor = btnBg;
+            btnOpenFolder.ForeColor = activeBtnFg;
+            btnOpenFolder.FlatAppearance.BorderColor = btnBorder;
+            Image? prevFolderImg = btnOpenFolder.Image;
+            btnOpenFolder.Image = CreateFolderIcon(activeBtnFg);
+            prevFolderImg?.Dispose();
+
             btnClose.DarkMode = dark;
             btnClose.BackColor = btnBg;
             btnClose.ForeColor = activeBtnFg;
             btnClose.FlatAppearance.BorderColor = btnBorder;
 
             UpdateTitleBarTheme();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                toolTip.Dispose();
+                btnOpenFolder.Image?.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        private static Bitmap CreateFolderIcon(Color strokeColor)
+        {
+            var bmp = new Bitmap(16, 16);
+            using Graphics g = Graphics.FromImage(bmp);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Color.Transparent);
+
+            using var pen = new Pen(strokeColor, 1.5f)
+            {
+                LineJoin = LineJoin.Round,
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round
+            };
+
+            PointF[] folderOutline =
+            {
+                new PointF(1.8f, 4.0f),
+                new PointF(1.8f, 12.6f),
+                new PointF(14.2f, 12.6f),
+                new PointF(14.2f, 5.4f),
+                new PointF(7.6f, 5.4f),
+                new PointF(6.3f, 3.6f),
+                new PointF(2.4f, 3.6f),
+                new PointF(1.8f, 4.0f)
+            };
+            g.DrawPolygon(pen, folderOutline);
+            return bmp;
         }
 
         private static void ApplyToggleStyle(
