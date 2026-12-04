@@ -3,12 +3,51 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
 namespace Distancer_
 {
     internal static class SteamHelper
     {
+        private const uint TH32CS_SNAPPROCESS = 0x00000002;
+        private static readonly IntPtr INVALID_HANDLE_VALUE = new IntPtr(-1);
+        private static readonly int SelfPid = GetCurrentPid();
+        private static string? cachedWardogsAppId;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct PROCESSENTRY32W
+        {
+            public uint dwSize;
+            public uint cntUsage;
+            public uint th32ProcessID;
+            public IntPtr th32DefaultHeapID;
+            public uint th32ModuleID;
+            public uint cntThreads;
+            public uint th32ParentProcessID;
+            public int pcPriClassBase;
+            public uint dwFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string szExeFile;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool Process32FirstW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        private static int GetCurrentPid()
+        {
+            using Process current = Process.GetCurrentProcess();
+            return current.Id;
+        }
         public static string BuildLaunchCommand(string exePath)
         {
             return $"\"{exePath}\" --with-game %command%";
@@ -207,32 +246,38 @@ namespace Distancer_
 
         public static bool IsWardogsRunning()
         {
-            int selfPid = Process.GetCurrentProcess().Id;
+            IntPtr snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if (snapshot == IntPtr.Zero || snapshot == INVALID_HANDLE_VALUE)
+                return false;
+
             try
             {
-                foreach (Process proc in Process.GetProcesses())
+                var entry = new PROCESSENTRY32W
                 {
-                    try
-                    {
-                        if (proc.Id == selfPid)
-                            continue;
+                    dwSize = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32W))
+                };
 
-                        if (proc.ProcessName.IndexOf("wardogs", StringComparison.OrdinalIgnoreCase) >= 0)
-                            return true;
-                    }
-                    catch
+                if (!Process32FirstW(snapshot, ref entry))
+                    return false;
+
+                do
+                {
+                    if ((int)entry.th32ProcessID != SelfPid &&
+                        !string.IsNullOrEmpty(entry.szExeFile) &&
+                        entry.szExeFile.IndexOf("wardogs", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        // Ignore inaccessible system processes
-                    }
-                    finally
-                    {
-                        proc.Dispose();
+                        return true;
                     }
                 }
+                while (Process32NextW(snapshot, ref entry));
             }
             catch (Exception ex)
             {
                 Debug.WriteLine(ex);
+            }
+            finally
+            {
+                CloseHandle(snapshot);
             }
 
             return false;
@@ -257,6 +302,9 @@ namespace Distancer_
 
         private static string? FindWardogsAppId(string steamPath)
         {
+            if (!string.IsNullOrEmpty(cachedWardogsAppId))
+                return cachedWardogsAppId;
+
             var libraryFolders = new List<string> { steamPath };
             string libraryVdf = Path.Combine(steamPath, "steamapps", "libraryfolders.vdf");
 
@@ -290,7 +338,10 @@ namespace Distancer_
                         {
                             Match idMatch = Regex.Match(text, "\"appid\"\\s+\"(\\d+)\"", RegexOptions.IgnoreCase);
                             if (idMatch.Success)
-                                return idMatch.Groups[1].Value;
+                            {
+                                cachedWardogsAppId = idMatch.Groups[1].Value;
+                                return cachedWardogsAppId;
+                            }
                         }
                     }
                     catch

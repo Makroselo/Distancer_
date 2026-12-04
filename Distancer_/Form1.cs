@@ -117,7 +117,11 @@ namespace Distancer_
         // Example: x98.43, y110.38
         private static readonly Regex CoordinatePattern = new Regex(
             @"^\s*x\s*[+-]?\d+(?:\.\d+)?\s*,\s*y\s*[+-]?\d+(?:\.\d+)?\s*$",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled
+        );
+        private static readonly Regex CoordRegex = new Regex(
+            @"x\s*([+-]?\d+(?:\.\d+)?).*?y\s*([+-]?\d+(?:\.\d+)?)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled
         );
 
         public Form1(bool launchedWithGame = false, bool forceShow = false)
@@ -342,22 +346,17 @@ namespace Distancer_
                 UpdateAutoClickerStatus();
             }
 
-            UpdateSteamButtonVisibility();
-            wardogsUiTimer = new System.Windows.Forms.Timer { Interval = 3000 };
-            wardogsUiTimer.Tick += (s, e) =>
-            {
-                if (Visible)
-                    UpdateSteamButtonVisibility();
-            };
-            wardogsUiTimer.Start();
-
             if (launchedWithGame)
             {
                 wardogsSeenRunning = SteamHelper.IsWardogsRunning();
+                UpdateSteamButtonVisibility(wardogsSeenRunning);
                 wardogsWatchTimer = new System.Windows.Forms.Timer { Interval = 2500 };
                 wardogsWatchTimer.Tick += (s, e) =>
                 {
                     bool running = SteamHelper.IsWardogsRunning();
+                    if (Visible)
+                        UpdateSteamButtonVisibility(running);
+
                     if (running)
                     {
                         wardogsSeenRunning = true;
@@ -369,6 +368,17 @@ namespace Distancer_
                     }
                 };
                 wardogsWatchTimer.Start();
+            }
+            else
+            {
+                UpdateSteamButtonVisibility();
+                wardogsUiTimer = new System.Windows.Forms.Timer { Interval = 3000 };
+                wardogsUiTimer.Tick += (s, e) =>
+                {
+                    if (Visible)
+                        UpdateSteamButtonVisibility();
+                };
+                wardogsUiTimer.Start();
             }
 
             InstallHelper.EnsureStartMenuShortcut(Application.ExecutablePath);
@@ -449,9 +459,10 @@ namespace Distancer_
             SteamHelper.OpenWardogsInLibrary();
         }
 
-        private void UpdateSteamButtonVisibility()
+        private void UpdateSteamButtonVisibility(bool? isWardogsRunning = null)
         {
-            bool shouldShow = !SteamHelper.IsWardogsRunning();
+            bool running = isWardogsRunning ?? SteamHelper.IsWardogsRunning();
+            bool shouldShow = !running;
             if (btnSteam.Visible != shouldShow)
                 btnSteam.Visible = shouldShow;
         }
@@ -666,7 +677,7 @@ namespace Distancer_
             const double targetIntervalMs = 1000.0 / 20.0;
             const double holdDurationMs = 12.0;
 
-            Task.Run(() =>
+            Task.Factory.StartNew(() =>
             {
                 INPUT[] downInput = new INPUT[1];
                 downInput[0].type = INPUT_MOUSE;
@@ -715,7 +726,7 @@ namespace Distancer_
                             Thread.SpinWait(50);
                     }
                 }
-            }, token);
+            }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
 
         private void StopAutoClicker()
@@ -1270,8 +1281,7 @@ namespace Distancer_
             if (string.IsNullOrWhiteSpace(text))
                 return null;
 
-            string pattern = @"x\s*([+-]?\d+(?:\.\d+)?).*?y\s*([+-]?\d+(?:\.\d+)?)";
-            Match match = Regex.Match(text, pattern, RegexOptions.IgnoreCase);
+            Match match = CoordRegex.Match(text);
 
             if (match.Success)
             {
