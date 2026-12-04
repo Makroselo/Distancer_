@@ -371,6 +371,8 @@ namespace Distancer_
                 wardogsWatchTimer.Start();
             }
 
+            InstallHelper.EnsureStartMenuShortcut(Application.ExecutablePath);
+
             if (!launchedWithGame && Visible && !settings.InstallPromptShown && !InstallHelper.IsInstalledInPrograms())
             {
                 settings.InstallPromptShown = true;

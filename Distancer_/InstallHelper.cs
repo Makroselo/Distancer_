@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
 
@@ -16,6 +17,12 @@ namespace Distancer_
 
         public static string TargetExePath =>
             Path.Combine(TargetDirectory, "Distancer+.exe");
+
+        public static string StartMenuShortcutPath =>
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+                "Programs",
+                "Distancer+.lnk");
 
         public static bool IsInstalledInPrograms(string? exePath = null)
         {
@@ -43,6 +50,7 @@ namespace Distancer_
 
                 Directory.CreateDirectory(TargetDirectory);
                 File.Copy(currentExe, targetExe, overwrite: true);
+                CreateStartMenuShortcut(targetExe);
 
                 string escapedCurrent = currentExe.Replace("'", "''");
                 string escapedTarget = targetExe.Replace("'", "''");
@@ -74,6 +82,99 @@ namespace Distancer_
                 Debug.WriteLine($"MoveToProgramsAndRestart failed: {ex}");
                 return false;
             }
+        }
+
+        public static void EnsureStartMenuShortcut(string? exePath = null)
+        {
+            string targetExe = Path.GetFullPath(exePath ?? Application.ExecutablePath);
+            if (!File.Exists(StartMenuShortcutPath))
+            {
+                CreateStartMenuShortcut(targetExe);
+                return;
+            }
+
+            try
+            {
+                Type? shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null)
+                    return;
+
+                object? shell = Activator.CreateInstance(shellType);
+                if (shell == null)
+                    return;
+
+                object? shortcut = shellType.InvokeMember(
+                    "CreateShortcut",
+                    BindingFlags.InvokeMethod,
+                    null,
+                    shell,
+                    new object[] { StartMenuShortcutPath });
+
+                if (shortcut == null)
+                    return;
+
+                Type shortcutType = shortcut.GetType();
+                string? existingTarget = shortcutType.InvokeMember(
+                    "TargetPath",
+                    BindingFlags.GetProperty,
+                    null,
+                    shortcut,
+                    null) as string;
+
+                if (!string.Equals(existingTarget, targetExe, StringComparison.OrdinalIgnoreCase))
+                {
+                    WriteShortcutProperties(shortcut, shortcutType, targetExe);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"EnsureStartMenuShortcut failed: {ex}");
+            }
+        }
+
+        public static void CreateStartMenuShortcut(string? exePath = null)
+        {
+            try
+            {
+                string targetExe = Path.GetFullPath(exePath ?? Application.ExecutablePath);
+                string? startMenuDir = Path.GetDirectoryName(StartMenuShortcutPath);
+                if (!string.IsNullOrEmpty(startMenuDir))
+                    Directory.CreateDirectory(startMenuDir);
+
+                Type? shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null)
+                    return;
+
+                object? shell = Activator.CreateInstance(shellType);
+                if (shell == null)
+                    return;
+
+                object? shortcut = shellType.InvokeMember(
+                    "CreateShortcut",
+                    BindingFlags.InvokeMethod,
+                    null,
+                    shell,
+                    new object[] { StartMenuShortcutPath });
+
+                if (shortcut == null)
+                    return;
+
+                WriteShortcutProperties(shortcut, shortcut.GetType(), targetExe);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"CreateStartMenuShortcut failed: {ex}");
+            }
+        }
+
+        private static void WriteShortcutProperties(object shortcut, Type shortcutType, string targetExe)
+        {
+            string workDir = Path.GetDirectoryName(targetExe) ?? TargetDirectory;
+            shortcutType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { targetExe });
+            shortcutType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { workDir });
+            shortcutType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { $"{targetExe},0" });
+            shortcutType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "Distancer+" });
+            shortcutType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
         }
 
         public static void OpenCurrentLocation()
