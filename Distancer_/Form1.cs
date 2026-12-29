@@ -19,6 +19,11 @@ namespace Distancer_
             IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        private const int DWMWA_BORDER_COLOR = 34;
+        private const int DWMWA_CAPTION_COLOR = 35;
+        private const int DWMWA_COLOR_DEFAULT = unchecked((int)0xFFFFFFFF);
+        private readonly Random glitchRng = new Random();
+        private bool appliedVoidTheme = false;
 
         // Global Hotkeys & Clipboard
         [DllImport("user32.dll", SetLastError = true)]
@@ -98,6 +103,24 @@ namespace Distancer_
         private bool isF6Enabled = false; // false = Disabled, true = Standby (Activated durumu kaydedilmez)
         private bool f6Registered = false;
         private volatile bool isAutoClicking = false;
+        private volatile int currentAutoClickerCps = 20;
+        private bool cpsOverdrive = false;
+        private bool cpsPsstMode = false;
+        private System.Windows.Forms.Timer? cpsPulseTimer;
+        private double cpsPulsePhase = 0;
+        private int cpsGlitchTick = 0;
+        private System.Windows.Forms.Timer? cpsShakeTimer;
+        private int cpsShakeStep = 0;
+        private int baseMoreCpsLeft;
+        private int baseCpsValueLeft;
+        private int baseRButton2Left;
+        private int baseRButton2Top;
+        private int lobbyGlitchTick = 0;
+        private ZalgoVoidButtonForm? voidButtonForm;
+        private JumpscareOverlayControl? jumpscareOverlay;
+        private System.Windows.Forms.Timer? jumpscareTimer;
+        private int jumpscareStep = 0;
+        private Point jumpscareBaseLocation;
         private CancellationTokenSource? clickerCts;
 
         // Status Timers
@@ -108,12 +131,23 @@ namespace Distancer_
         private AppTab currentTab = AppTab.Main;
         private bool isSteamButtonShown = true;
         private bool isSteamConfigShown = true;
+        private static readonly string[] CpsGlitchFrames =
+        {
+            "A#t0C!i¢k3r [VOID]",
+            "Aut0Cl1ck3r [ERR]",
+            "A_tøC!ickεr [???]",
+            "AutoClicker [OVERDRIVE]"
+        };
+        private static readonly string[] StandbyGlitchFrames =
+        {
+            "ST@NDBY",
+            "S7AND_BY",
+            "STAN?BY"
+        };
         private readonly int expandedClientHeight;
         private readonly int compactClientHeight;
         private readonly int expandedBottomBarY;
         private readonly int compactBottomBarY;
-        private readonly int expandedHelpHeight;
-        private readonly int compactHelpHeight;
 #if DEBUG
         private int debugPreviewState = 1; // 1: !Programs & !Steam, 2: !Programs & Steam, 3: Programs & Steam, 4: Programs & !Steam
 #endif
@@ -218,12 +252,13 @@ namespace Distancer_
             compactBottomBarY = pnlMain.Top + rButton1.Top;
             int bottomMargin = Math.Max(8, expandedClientHeight - btnOpenFolder.Bottom);
             compactClientHeight = compactBottomBarY + btnOpenFolder.Height + bottomMargin;
-            expandedHelpHeight = txtHelpBody.Height;
-            int helpGap = Math.Max(6, expandedBottomBarY - (pnlHelp.Top + txtHelpBody.Bottom));
-            compactHelpHeight = Math.Max(120, compactBottomBarY - pnlHelp.Top - helpGap);
             btnOpenFolder.BringToFront();
             btnSteam.BringToFront();
             btnRecommendedSetup.BringToFront();
+            baseMoreCpsLeft = btnMoreCps.Left;
+            baseCpsValueLeft = lblCpsValue.Left;
+            baseRButton2Left = rButton2.Left;
+            baseRButton2Top = rButton2.Top;
 
 #if !DEBUG
             if (settings.HideWhenStart && !forceShow)
@@ -263,12 +298,19 @@ namespace Distancer_
             if (!IsHandleCreated)
                 return;
 
-            int useDarkMode = settings.DarkTheme ? 1 : 0;
+            bool isVoid = currentAutoClickerCps > 80 && cpsPsstMode;
+            int useDarkMode = (settings.DarkTheme || isVoid) ? 1 : 0;
             DwmSetWindowAttribute(
                 Handle,
                 DWMWA_USE_IMMERSIVE_DARK_MODE,
                 ref useDarkMode,
                 sizeof(int));
+
+            // Win11 caption/border color (ignored gracefully on Win10)
+            int captionColor = isVoid ? 0x00100D22 : DWMWA_COLOR_DEFAULT;
+            int borderColor = isVoid ? 0x002626A0 : DWMWA_COLOR_DEFAULT;
+            DwmSetWindowAttribute(Handle, DWMWA_CAPTION_COLOR, ref captionColor, sizeof(int));
+            DwmSetWindowAttribute(Handle, DWMWA_BORDER_COLOR, ref borderColor, sizeof(int));
         }
 
         protected override void SetVisibleCore(bool value)
@@ -282,20 +324,45 @@ namespace Distancer_
             base.SetVisibleCore(value);
         }
 
+        protected override void OnMove(EventArgs e)
+        {
+            base.OnMove(e);
+            PositionVoidButton();
+        }
+
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
 
+            if (WindowState == FormWindowState.Minimized)
+            {
+                CollapseOverdriveIfNotNeeded();
+                HideVoidButton();
+            }
+            else
+            {
+                PositionVoidButton();
+            }
+
 #if !DEBUG
-            if (WindowState == FormWindowState.Minimized && settings.MinimizeToTray && Visible)
+            if (WindowState == FormWindowState.Minimized && Visible)
             {
                 BeginInvoke((Action)HideToTray);
             }
 #endif
         }
 
+        protected override void OnDeactivate(EventArgs e)
+        {
+            base.OnDeactivate(e);
+            CollapseOverdriveIfNotNeeded();
+        }
+
         private void HideToTray()
         {
+            CollapseOverdriveIfNotNeeded();
+            HideVoidButton();
+            cpsPulseTimer?.Stop();
             allowShowDisplay = false;
             Hide();
         }
@@ -458,8 +525,32 @@ namespace Distancer_
             pnlMain.Visible = tab == AppTab.Main;
             pnlSettings.Visible = tab == AppTab.Settings;
             pnlHelp.Visible = tab == AppTab.Help;
+            if (tab != AppTab.Settings)
+                CollapseOverdriveIfNotNeeded();
             ApplyTabStyles();
             UpdateBottomBarLayout();
+            UpdateCpsPulseState();
+            UpdateVoidButtonState();
+        }
+
+        private void CollapseOverdriveIfNotNeeded()
+        {
+            bool changed = false;
+            if (cpsPsstMode && currentAutoClickerCps <= 80)
+            {
+                cpsPsstMode = false;
+                changed = true;
+            }
+            if (cpsOverdrive && currentAutoClickerCps <= 50)
+            {
+                cpsOverdrive = false;
+                changed = true;
+            }
+            if (changed)
+            {
+                ApplyCpsSliderRange();
+                UpdateCpsUi();
+            }
         }
 
         private void btnHideWhenStart_Click(object? sender, EventArgs e)
@@ -469,18 +560,449 @@ namespace Distancer_
             ApplyThemeAndLanguage();
         }
 
-        private void btnMinimizeToTray_Click(object? sender, EventArgs e)
-        {
-            settings.MinimizeToTray = !settings.MinimizeToTray;
-            settings.Save();
-            ApplyThemeAndLanguage();
-        }
-
         private void btnAutoUpdate_Click(object? sender, EventArgs e)
         {
             settings.AutoUpdate = !settings.AutoUpdate;
             settings.Save();
             ApplyThemeAndLanguage();
+        }
+
+        private int GetCurrentCpsMax() => cpsPsstMode ? 200 : (cpsOverdrive ? 80 : 50);
+
+        private void sliderCps_ValueChanged(object? sender, EventArgs e)
+        {
+            int prevCps = currentAutoClickerCps;
+            int maxCps = GetCurrentCpsMax();
+            int newCps = AppSettings.NormalizeCps(sliderCps.Value, maxCps);
+            if (settings.AutoClickerCps != newCps)
+            {
+                settings.AutoClickerCps = newCps;
+                settings.Save();
+            }
+            currentAutoClickerCps = newCps;
+            UpdateCpsUi();
+            UpdateAutoClickerStatus();
+
+            if (prevCps < 200 && newCps == 200)
+                TriggerMaxCpsShake();
+        }
+
+        private void btnMoreCps_Click(object? sender, EventArgs e)
+        {
+            cpsOverdrive = !cpsOverdrive;
+            if (!cpsOverdrive)
+            {
+                cpsPsstMode = false;
+                if (settings.AutoClickerCps > 50)
+                {
+                    settings.AutoClickerCps = 50;
+                    currentAutoClickerCps = 50;
+                    settings.Save();
+                }
+            }
+
+            ApplyCpsSliderRange(animate: true);
+            UpdateCpsUi();
+            UpdateAutoClickerStatus();
+        }
+
+        private void btnPsstCps_Click(object? sender, EventArgs e)
+        {
+            cpsPsstMode = !cpsPsstMode;
+            if (cpsPsstMode)
+                cpsOverdrive = true;
+            else if (settings.AutoClickerCps > 80)
+            {
+                settings.AutoClickerCps = 80;
+                currentAutoClickerCps = 80;
+                settings.Save();
+            }
+
+            ApplyCpsSliderRange(animate: true);
+            UpdateCpsUi();
+            UpdateAutoClickerStatus();
+        }
+
+        private void ApplyCpsSliderRange(bool animate = false)
+        {
+            int targetMax = GetCurrentCpsMax();
+            sliderCps.Min = 5;
+            sliderCps.Step = 5;
+            if (animate)
+                sliderCps.AnimateMaxTo(targetMax);
+            else
+                sliderCps.Max = targetMax;
+
+            int clamped = AppSettings.NormalizeCps(settings.AutoClickerCps, targetMax);
+            if (clamped < sliderCps.Min)
+                clamped = sliderCps.Min;
+            currentAutoClickerCps = clamped;
+            if (sliderCps.Value != clamped)
+                sliderCps.Value = clamped;
+            else
+                sliderCps.Invalidate();
+        }
+
+        private void UpdateCpsUi()
+        {
+            bool dark = settings.DarkTheme;
+            AppLanguage lang = settings.Language;
+            int maxCps = GetCurrentCpsMax();
+            int cps = AppSettings.NormalizeCps(settings.AutoClickerCps, maxCps);
+            bool isDanger = cps >= 45;
+            bool isWarn = cps > 30 && !isDanger;
+            bool isVoid = cpsPsstMode && cps > 80;
+
+            Color formFg = dark ? Color.White : Color.FromArgb(28, 28, 34);
+            Color btnBg = dark ? Color.FromArgb(43, 43, 43) : Color.FromArgb(230, 232, 238);
+            Color accentOrange = dark ? Color.FromArgb(251, 146, 60) : Color.FromArgb(234, 88, 12);
+            Color accentRed = dark ? Color.FromArgb(239, 68, 68) : Color.FromArgb(220, 38, 38);
+
+            if (!isVoid)
+                lblCps.Text = cpsOverdrive ? "AutoClicker [OVERDRIVE]" : "AutoClicker";
+            lblCps.ForeColor = cpsOverdrive ? accentRed : formFg;
+
+            lblCpsValue.Text = cps >= 200
+                ? "200 CPS ☠"
+                : ((isDanger || isWarn) ? $"{cps} CPS !" : $"{cps} CPS");
+            lblCpsValue.ForeColor = isDanger ? accentRed : (isWarn ? accentOrange : formFg);
+
+            if (!isVoid || cps < 100)
+            {
+                sliderCps.SetJitter(0f, 0f);
+                lblCpsValue.Left = baseCpsValueLeft;
+            }
+
+            btnMoreCps.Visible = cpsOverdrive || cps >= 50;
+            btnMoreCps.DarkMode = dark;
+            btnMoreCps.BackColor = btnBg;
+            btnMoreCps.Text = cpsOverdrive ? Strings.CpsMoreOn(lang) : Strings.CpsMoreOff(lang);
+            btnMoreCps.Activated = cpsOverdrive;
+            btnMoreCps.BorderColor = accentRed;
+            btnMoreCps.FlatAppearance.BorderColor = cpsOverdrive ? accentRed : Color.FromArgb(140, accentRed);
+            btnMoreCps.ForeColor = cpsOverdrive
+                ? accentRed
+                : (dark ? Color.FromArgb(225, 135, 135) : Color.FromArgb(180, 45, 45));
+
+            btnPsstCps.Visible = cpsPsstMode || (cpsOverdrive && cps >= 80);
+            btnPsstCps.DarkMode = dark;
+            btnPsstCps.BackColor = btnBg;
+            btnPsstCps.Text = cpsPsstMode ? Strings.CpsPsstOn(lang) : Strings.CpsPsstOff(lang);
+            btnPsstCps.Activated = cpsPsstMode;
+            btnPsstCps.BorderColor = dark ? Color.FromArgb(130, 35, 35) : Color.FromArgb(160, 40, 40);
+            btnPsstCps.FlatAppearance.BorderColor = cpsPsstMode
+                ? accentRed
+                : (dark ? Color.FromArgb(80, 80, 88) : Color.FromArgb(150, 154, 165));
+            btnPsstCps.ForeColor = cpsPsstMode
+                ? accentRed
+                : (dark ? Color.FromArgb(150, 150, 158) : Color.FromArgb(95, 98, 108));
+
+            string tip = isDanger
+                ? Strings.CpsDangerTooltip(lang)
+                : (isWarn ? Strings.CpsHighWarningTooltip(lang) : Strings.CpsNormalTooltip(lang));
+            mainToolTip.SetToolTip(sliderCps, tip);
+            mainToolTip.SetToolTip(lblCpsValue, tip);
+            mainToolTip.SetToolTip(btnMoreCps, Strings.CpsMoreTooltip(lang));
+            mainToolTip.SetToolTip(btnPsstCps, Strings.CpsPsstTooltip(lang));
+
+            if (appliedVoidTheme != isVoid)
+            {
+                appliedVoidTheme = isVoid;
+                Color bg = dark
+                    ? (isVoid ? Color.FromArgb(20, 18, 22) : Color.FromArgb(28, 28, 28))
+                    : (isVoid ? Color.FromArgb(232, 224, 226) : Color.FromArgb(243, 244, 248));
+                BackColor = bg;
+                pnlMain.BackColor = bg;
+                pnlSettings.BackColor = bg;
+                pnlHelp.BackColor = bg;
+                sliderCps.Invalidate();
+                UpdateTitleBarTheme();
+            }
+
+            UpdateCpsPulseState();
+            UpdateVoidButtonState();
+        }
+
+        private void UpdateVoidButtonState()
+        {
+            bool shouldShow =
+                Visible &&
+                WindowState != FormWindowState.Minimized &&
+                currentTab == AppTab.Settings &&
+                cpsPsstMode &&
+                currentAutoClickerCps >= 200 &&
+                (jumpscareOverlay == null || !jumpscareOverlay.Visible);
+
+            if (!shouldShow)
+            {
+                HideVoidButton();
+                return;
+            }
+
+            if (voidButtonForm == null || voidButtonForm.IsDisposed)
+            {
+                voidButtonForm = new ZalgoVoidButtonForm();
+                voidButtonForm.VoidClicked += TriggerNoJumpscare;
+            }
+
+            PositionVoidButton();
+            if (!voidButtonForm.Visible)
+                voidButtonForm.ShowWithFade(this);
+        }
+
+        private void PositionVoidButton()
+        {
+            if (voidButtonForm == null || voidButtonForm.IsDisposed || !IsHandleCreated)
+                return;
+
+            Point clientCenter = PointToScreen(new Point(ClientSize.Width / 2, ClientSize.Height / 2));
+            voidButtonForm.Location = new Point(
+                clientCenter.X - voidButtonForm.Width / 2,
+                clientCenter.Y - voidButtonForm.Height / 2);
+        }
+
+        private void HideVoidButton()
+        {
+            if (voidButtonForm != null && !voidButtonForm.IsDisposed && voidButtonForm.Visible)
+                voidButtonForm.HideAndReset();
+        }
+
+        private void TriggerNoJumpscare()
+        {
+            HideVoidButton();
+            cpsPulseTimer?.Stop();
+
+            if (jumpscareOverlay == null || jumpscareOverlay.IsDisposed)
+            {
+                jumpscareOverlay = new JumpscareOverlayControl
+                {
+                    Dock = DockStyle.Fill,
+                    Visible = false
+                };
+                Controls.Add(jumpscareOverlay);
+            }
+
+            jumpscareBaseLocation = Location;
+            jumpscareStep = 0;
+            jumpscareOverlay.Reset();
+            jumpscareOverlay.Visible = true;
+            jumpscareOverlay.BringToFront();
+
+            if (jumpscareTimer == null)
+            {
+                jumpscareTimer = new System.Windows.Forms.Timer { Interval = 25 };
+                jumpscareTimer.Tick += (s, e) =>
+                {
+                    if (IsDisposed)
+                    {
+                        jumpscareTimer?.Stop();
+                        return;
+                    }
+
+                    jumpscareStep++;
+                    if (jumpscareStep <= 52)
+                    {
+                        int shakeAmp = jumpscareStep < 42 ? 8 : 4;
+                        Location = new Point(
+                            jumpscareBaseLocation.X + glitchRng.Next(-shakeAmp, shakeAmp + 1),
+                            jumpscareBaseLocation.Y + glitchRng.Next(-shakeAmp, shakeAmp + 1));
+                        jumpscareOverlay?.NextFrame(jumpscareStep, glitchRng);
+                    }
+                    else
+                    {
+                        jumpscareTimer?.Stop();
+                        Location = jumpscareBaseLocation;
+                        if (jumpscareOverlay != null && !jumpscareOverlay.IsDisposed)
+                            jumpscareOverlay.Visible = false;
+
+                        // Reset back to default 20 CPS as if nothing happened
+                        cpsPsstMode = false;
+                        cpsOverdrive = false;
+                        settings.AutoClickerCps = 20;
+                        currentAutoClickerCps = 20;
+                        settings.Save();
+                        ApplyThemeAndLanguage();
+                    }
+                };
+            }
+
+            jumpscareTimer.Start();
+        }
+
+        private void UpdateCpsPulseState()
+        {
+            bool settingsPulse = currentTab == AppTab.Settings &&
+                (cpsPsstMode || (cpsOverdrive && currentAutoClickerCps >= 60));
+            bool lobbyPulse = currentTab == AppTab.Main && isF6Enabled && currentAutoClickerCps > 80;
+            bool shouldPulse = Visible && (settingsPulse || lobbyPulse);
+
+            if (!shouldPulse)
+            {
+                cpsPulseTimer?.Stop();
+                sliderCps.SetJitter(0f, 0f);
+                lblCpsValue.Left = baseCpsValueLeft;
+                rButton2.Left = baseRButton2Left;
+                rButton2.Top = baseRButton2Top;
+                return;
+            }
+
+            if (cpsPulseTimer == null)
+            {
+                cpsPulseTimer = new System.Windows.Forms.Timer { Interval = 55 };
+                cpsPulseTimer.Tick += (s, e) =>
+                {
+                    bool activeSettings = Visible && currentTab == AppTab.Settings &&
+                        (cpsPsstMode || (cpsOverdrive && currentAutoClickerCps >= 60));
+                    bool activeLobby = Visible && currentTab == AppTab.Main && isF6Enabled && currentAutoClickerCps > 80;
+
+                    if (IsDisposed || (!activeSettings && !activeLobby))
+                    {
+                        cpsPulseTimer?.Stop();
+                        sliderCps.SetJitter(0f, 0f);
+                        lblCpsValue.Left = baseCpsValueLeft;
+                        rButton2.Left = baseRButton2Left;
+                        return;
+                    }
+
+                    cpsPulsePhase += 0.22;
+                    double wave = (Math.Sin(cpsPulsePhase) + 1.0) * 0.5; // 0..1
+                    int r = (int)Math.Round(175 + wave * 80);
+                    int g = (int)Math.Round(28 + wave * 50);
+                    int b = (int)Math.Round(28 + wave * 42);
+                    Color pulseRed = Color.FromArgb(r, g, b);
+
+                    if (activeLobby)
+                    {
+                        rButton2.BorderColor = pulseRed;
+
+                        if (isAutoClicking)
+                        {
+                            // Active in psst mode: solid red + shake (X and Y)
+                            rButton2.ForeColor = pulseRed;
+                            rButton2.Text = Strings.BtnActive(settings.Language);
+                            rButton2.Left = baseRButton2Left + glitchRng.Next(-2, 3);
+                            rButton2.Top = baseRButton2Top + glitchRng.Next(-2, 3);
+                        }
+                        else
+                        {
+                            // Standby in psst mode: breathing text + occasional glitch
+                            rButton2.Left = baseRButton2Left;
+                            rButton2.Top = baseRButton2Top;
+                            int textBright = settings.DarkTheme
+                                ? (int)Math.Round(160 + wave * 95)
+                                : (int)Math.Round(135 + wave * 80);
+                            rButton2.ForeColor = settings.DarkTheme
+                                ? Color.FromArgb(textBright, (int)Math.Round(textBright * 0.72), (int)Math.Round(textBright * 0.72))
+                                : Color.FromArgb(textBright, 32, 32);
+
+                            lobbyGlitchTick++;
+                            if (lobbyGlitchTick % 18 == 0)
+                            {
+                                rButton2.Text = StandbyGlitchFrames[glitchRng.Next(StandbyGlitchFrames.Length)];
+                            }
+                            else if (lobbyGlitchTick % 18 == 2)
+                            {
+                                rButton2.Text = Strings.BtnStandby(settings.Language);
+                            }
+                        }
+
+                        rButton2.Invalidate();
+                    }
+                    else
+                    {
+                        rButton2.Left = baseRButton2Left;
+                        rButton2.Top = baseRButton2Top;
+                    }
+
+                    if (!activeSettings)
+                        return;
+
+                    btnMoreCps.BorderColor = pulseRed;
+                    btnMoreCps.FlatAppearance.BorderColor = pulseRed;
+                    btnMoreCps.Invalidate();
+
+                    if (cpsPsstMode && currentAutoClickerCps > 80)
+                    {
+                        cpsGlitchTick++;
+
+                        // Glitch title speed proportional to CPS (80 -> slow, 200 -> fast)
+                        double cpsFactor = Math.Max(0.0, Math.Min(1.0, (currentAutoClickerCps - 80) / 120.0));
+                        int glitchInterval = Math.Max(2, (int)Math.Round(12 - cpsFactor * 10));
+                        if (cpsGlitchTick % glitchInterval == 0)
+                        {
+                            lblCps.Text = CpsGlitchFrames[glitchRng.Next(CpsGlitchFrames.Length)];
+                        }
+
+                        // Increasing jitter from 100 -> 200 CPS
+                        if (currentAutoClickerCps >= 100)
+                        {
+                            double intensity = (currentAutoClickerCps - 90) / 110.0; // ~0.09..1.0
+                            double chance = 0.25 + intensity * 0.65;
+                            if (glitchRng.NextDouble() < chance)
+                            {
+                                float amp = (float)(1.0 + intensity * 2.0);
+                                float dx = (float)((glitchRng.NextDouble() * 2.0 - 1.0) * amp);
+                                float dy = (float)((glitchRng.NextDouble() * 2.0 - 1.0) * (amp * 0.8));
+                                sliderCps.SetJitter(dx, dy);
+                                lblCpsValue.Left = baseCpsValueLeft + (glitchRng.Next(-1, 2));
+                            }
+                            else
+                            {
+                                sliderCps.SetJitter(0f, 0f);
+                                lblCpsValue.Left = baseCpsValueLeft;
+                            }
+                        }
+
+                        // Corrupt counter flicker at 150+ CPS
+                        if (currentAutoClickerCps >= 150)
+                        {
+                            int mod = cpsGlitchTick % 14;
+                            if (mod == 0)
+                                lblCpsValue.Text = "??? CPS";
+                            else if (mod == 1)
+                                lblCpsValue.Text = "ERR CPS";
+                            else
+                                lblCpsValue.Text = currentAutoClickerCps >= 200
+                                    ? "200 CPS ☠"
+                                    : $"{currentAutoClickerCps} CPS !";
+                        }
+                    }
+                    else
+                    {
+                        sliderCps.SetJitter(0f, 0f);
+                        lblCpsValue.Left = baseCpsValueLeft;
+                    }
+                };
+            }
+
+            if (!cpsPulseTimer.Enabled)
+                cpsPulseTimer.Start();
+        }
+
+        private void TriggerMaxCpsShake()
+        {
+            if (cpsShakeTimer == null)
+            {
+                cpsShakeTimer = new System.Windows.Forms.Timer { Interval = 25 };
+                cpsShakeTimer.Tick += (s, e) =>
+                {
+                    if (IsDisposed || cpsShakeStep >= 6)
+                    {
+                        cpsShakeTimer?.Stop();
+                        btnMoreCps.Left = baseMoreCpsLeft;
+                        lblCpsValue.Left = baseCpsValueLeft;
+                        return;
+                    }
+
+                    int offset = (cpsShakeStep % 2 == 0) ? 2 : -2;
+                    btnMoreCps.Left = baseMoreCpsLeft + offset;
+                    lblCpsValue.Left = baseCpsValueLeft + offset;
+                    cpsShakeStep++;
+                };
+            }
+
+            cpsShakeStep = 0;
+            cpsShakeTimer.Start();
         }
 
         private void btnThemeDark_Click(object? sender, EventArgs e)
@@ -662,8 +1184,17 @@ namespace Distancer_
 
             // Settings tab texts
             lblHideWhenStart.Text = Strings.HideWhenStart(lang);
-            lblMinimizeToTray.Text = Strings.MinimizeToTray(lang);
             lblAutoUpdate.Text = Strings.AutoUpdate(lang);
+            if (settings.AutoClickerCps > 80)
+            {
+                cpsOverdrive = true;
+                cpsPsstMode = true;
+            }
+            else if (settings.AutoClickerCps > 50)
+            {
+                cpsOverdrive = true;
+            }
+            ApplyCpsSliderRange();
             lblTheme.Text = Strings.ThemeLabel(lang);
             btnThemeDark.Text = Strings.ThemeDark(lang);
             btnThemeLight.Text = Strings.ThemeLight(lang);
@@ -703,6 +1234,7 @@ namespace Distancer_
             Color accentGreen = dark ? Color.LightGreen : Color.FromArgb(46, 160, 67);
             Color accentBlue = dark ? Color.FromArgb(56, 189, 248) : Color.FromArgb(0, 120, 215);
             Color accentOrange = dark ? Color.FromArgb(251, 146, 60) : Color.FromArgb(234, 88, 12);
+            Color accentRed = dark ? Color.FromArgb(239, 68, 68) : Color.FromArgb(220, 38, 38);
 
             BackColor = formBg;
             ForeColor = formFg;
@@ -718,8 +1250,13 @@ namespace Distancer_
             txtHelpBody.ForeColor = formFg;
 
             lblHideWhenStart.ForeColor = formFg;
-            lblMinimizeToTray.ForeColor = formFg;
             lblAutoUpdate.ForeColor = formFg;
+            lblCps.ForeColor = formFg;
+            sliderCps.DarkMode = dark;
+            sliderCps.AccentColor = accentBlue;
+            sliderCps.WarningColor = accentOrange;
+            sliderCps.DangerColor = accentRed;
+            UpdateCpsUi();
             lblTheme.ForeColor = formFg;
             lblLanguage.ForeColor = formFg;
             lblSteamInfo.ForeColor = steamCopied
@@ -727,7 +1264,6 @@ namespace Distancer_
                 : dimmed;
 
             ApplyToggleStyle(btnHideWhenStart, settings.HideWhenStart, lang, dark, btnBg, formFg, dimmed, accentGreen);
-            ApplyToggleStyle(btnMinimizeToTray, settings.MinimizeToTray, lang, dark, btnBg, formFg, dimmed, accentGreen);
             ApplyToggleStyle(btnAutoUpdate, settings.AutoUpdate, lang, dark, btnBg, formFg, dimmed, accentGreen, accentOrange);
 
             ApplySegmentStyle(btnThemeDark, dark, dark, btnBg, formFg, dimmed, btnBorder, accentGreen);
@@ -910,10 +1446,6 @@ namespace Distancer_
             clickerCts = new CancellationTokenSource();
             CancellationToken token = clickerCts.Token;
 
-            // 20 clicks per second (50 ms cycle) with a brief hold so games register each click
-            const double targetIntervalMs = 1000.0 / 20.0;
-            const double holdDurationMs = 12.0;
-
             Task.Factory.StartNew(() =>
             {
                 INPUT[] downInput = new INPUT[1];
@@ -930,6 +1462,10 @@ namespace Distancer_
 
                 while (!token.IsCancellationRequested && isF6Enabled)
                 {
+                    int cps = Math.Max(5, Math.Min(200, currentAutoClickerCps));
+                    double targetIntervalMs = 1000.0 / cps;
+                    double holdDurationMs = Math.Min(12.0, targetIntervalMs * 0.35);
+
                     double now = sw.Elapsed.TotalMilliseconds;
                     if (now >= nextClickTime)
                     {
@@ -939,7 +1475,10 @@ namespace Distancer_
                             double releaseTime = sw.Elapsed.TotalMilliseconds + holdDurationMs;
                             while (!token.IsCancellationRequested && isF6Enabled && sw.Elapsed.TotalMilliseconds < releaseTime)
                             {
-                                Thread.Sleep(1);
+                                if (holdDurationMs > 2.0)
+                                    Thread.Sleep(1);
+                                else
+                                    Thread.SpinWait(50);
                             }
                         }
                         finally
@@ -1049,7 +1588,11 @@ namespace Distancer_
             Color dimmedColor = dark ? Color.Gray : Color.FromArgb(125, 128, 138);
             Color greenBorder = dark ? Color.LightGreen : Color.FromArgb(46, 160, 67);
             Color standbyBorder = dark ? Color.Goldenrod : Color.FromArgb(196, 138, 12);
+            Color redBorder = dark ? Color.FromArgb(239, 68, 68) : Color.FromArgb(220, 38, 38);
+            bool isOverdriveCps = currentAutoClickerCps > 50;
+            bool isVoidCps = currentAutoClickerCps > 80;
 
+            label1.Text = isVoidCps ? "F6 - AutoClicker ☠" : Strings.F6Title(lang);
             trayF6Item.Checked = isF6Enabled;
 
             if (!isF6Enabled)
@@ -1059,6 +1602,8 @@ namespace Distancer_
                 rButton2.Text = Strings.BtnDisabled(lang);
                 rButton2.ForeColor = dimmedColor;
                 rButton2.BorderColor = dimmedColor;
+                rButton2.Left = baseRButton2Left;
+                rButton2.Top = baseRButton2Top;
 
                 label1.ForeColor = dimmedColor;
             }
@@ -1067,10 +1612,10 @@ namespace Distancer_
                 // Standby iken F6'ya basılmış ve makro çalışıyor
                 rButton2.Activated = true;
                 rButton2.Text = Strings.BtnActive(lang);
-                rButton2.ForeColor = activeTextColor;
-                rButton2.BorderColor = greenBorder;
+                rButton2.ForeColor = isVoidCps ? redBorder : activeTextColor;
+                rButton2.BorderColor = isOverdriveCps ? redBorder : greenBorder;
 
-                label1.ForeColor = activeTitleColor;
+                label1.ForeColor = isOverdriveCps ? redBorder : activeTitleColor;
             }
             else
             {
@@ -1078,10 +1623,14 @@ namespace Distancer_
                 rButton2.Activated = false;
                 rButton2.Text = Strings.BtnStandby(lang);
                 rButton2.ForeColor = activeTextColor;
-                rButton2.BorderColor = standbyBorder;
+                rButton2.BorderColor = isOverdriveCps ? redBorder : standbyBorder;
+                rButton2.Left = baseRButton2Left;
+                rButton2.Top = baseRButton2Top;
 
-                label1.ForeColor = activeTitleColor;
+                label1.ForeColor = isOverdriveCps ? redBorder : activeTitleColor;
             }
+
+            UpdateCpsPulseState();
         }
 
         // Alttaki Buton (rButton1) Görünüm Güncelleme
@@ -1392,6 +1941,17 @@ namespace Distancer_
             wardogsUiTimer?.Dispose();
             steamPollTimer?.Stop();
             steamPollTimer?.Dispose();
+            cpsPulseTimer?.Stop();
+            cpsPulseTimer?.Dispose();
+            cpsShakeTimer?.Stop();
+            cpsShakeTimer?.Dispose();
+            jumpscareTimer?.Stop();
+            jumpscareTimer?.Dispose();
+            if (voidButtonForm != null && !voidButtonForm.IsDisposed)
+            {
+                voidButtonForm.Close();
+                voidButtonForm.Dispose();
+            }
             mainToolTip.Dispose();
 
             trayIcon.Visible = false;
@@ -1639,6 +2199,251 @@ namespace Distancer_
             public override Color ImageMarginGradientBegin => ToolStripDropDownBackground;
             public override Color ImageMarginGradientMiddle => ToolStripDropDownBackground;
             public override Color ImageMarginGradientEnd => ToolStripDropDownBackground;
+        }
+    }
+
+    internal sealed class ZalgoVoidButtonForm : Form
+    {
+        private const int FadeDurationMs = 10000;
+        private readonly System.Windows.Forms.Timer animTimer;
+        private readonly Random rng = new Random();
+        private readonly System.Text.StringBuilder zalgoSb = new System.Text.StringBuilder(96);
+        private readonly char[] pickedGlyphs = new char[5];
+        private readonly Font zalgoFont = new Font("Consolas", 13F, FontStyle.Bold);
+        private readonly Pen borderPen = new Pen(Color.FromArgb(200, 220, 30, 30), 1.8f);
+        private long fadeStartTicks;
+        private string currentZalgoText;
+        private int frameCount;
+
+        private const string BaseGlyphs = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789ÆØΨΩЖДΞΣ#@$%&?";
+        private static readonly char[] ZalgoUp =
+        {
+            '\u030d','\u030e','\u0304','\u0305','\u033f','\u0311','\u0306','\u0310',
+            '\u0352','\u0357','\u0351','\u0307','\u0308','\u030a','\u0342','\u0343',
+            '\u0344','\u034a','\u034b','\u034c','\u0303','\u0302','\u030c','\u0350'
+        };
+        private static readonly char[] ZalgoMid =
+        {
+            '\u0315','\u031b','\u0340','\u0341','\u0358','\u0321','\u0322','\u0327',
+            '\u0328','\u0334','\u0335','\u0336','\u034f','\u035c','\u035d','\u035e'
+        };
+        private static readonly char[] ZalgoDown =
+        {
+            '\u0316','\u0317','\u0318','\u0319','\u031c','\u031d','\u031e','\u031f',
+            '\u0320','\u0324','\u0325','\u0326','\u0329','\u032a','\u032b','\u032c',
+            '\u032d','\u032e','\u032f','\u0330','\u0331','\u0332','\u0333','\u0339'
+        };
+
+        public event Action? VoidClicked;
+
+        public ZalgoVoidButtonForm()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Size = new Size(196, 66);
+            BackColor = Color.FromArgb(14, 6, 8);
+            Opacity = 0.0;
+            Cursor = Cursors.Hand;
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.UserPaint,
+                true);
+
+            currentZalgoText = BuildRandomZalgo(5);
+
+            animTimer = new System.Windows.Forms.Timer { Interval = 33 };
+            animTimer.Tick += (s, e) =>
+            {
+                if (IsDisposed || !Visible)
+                {
+                    animTimer.Stop();
+                    return;
+                }
+
+                double elapsedMs = (Stopwatch.GetTimestamp() - fadeStartTicks) * 1000.0 / Stopwatch.Frequency;
+                double progress = Math.Max(0.0, Math.Min(1.0, elapsedMs / FadeDurationMs));
+                Opacity = progress;
+
+                frameCount++;
+                if (frameCount % 4 == 0)
+                {
+                    currentZalgoText = BuildRandomZalgo(5);
+                    Invalidate();
+                }
+            };
+        }
+
+        protected override bool ShowWithoutActivation => true;
+
+        public void ShowWithFade(Form owner)
+        {
+            Opacity = 0.0;
+            frameCount = 0;
+            fadeStartTicks = Stopwatch.GetTimestamp();
+            currentZalgoText = BuildRandomZalgo(5);
+            if (!Visible)
+                Show(owner);
+            animTimer.Start();
+            Invalidate();
+        }
+
+        public void HideAndReset()
+        {
+            animTimer.Stop();
+            Opacity = 0.0;
+            Hide();
+        }
+
+        private string BuildRandomZalgo(int length)
+        {
+            zalgoSb.Clear();
+            int count = 0;
+            while (count < length)
+            {
+                char c = BaseGlyphs[rng.Next(BaseGlyphs.Length)];
+                bool duplicate = false;
+                for (int j = 0; j < count; j++)
+                {
+                    if (pickedGlyphs[j] == c) { duplicate = true; break; }
+                }
+                if (duplicate)
+                    continue;
+
+                pickedGlyphs[count++] = c;
+                zalgoSb.Append(c);
+                int upCount = rng.Next(3, 6);
+                int midCount = rng.Next(1, 3);
+                int downCount = rng.Next(3, 6);
+                for (int i = 0; i < upCount; i++) zalgoSb.Append(ZalgoUp[rng.Next(ZalgoUp.Length)]);
+                for (int i = 0; i < midCount; i++) zalgoSb.Append(ZalgoMid[rng.Next(ZalgoMid.Length)]);
+                for (int i = 0; i < downCount; i++) zalgoSb.Append(ZalgoDown[rng.Next(ZalgoDown.Length)]);
+            }
+            return zalgoSb.ToString();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left)
+                VoidClicked?.Invoke();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Color.FromArgb(14, 6, 8));
+
+            g.DrawRectangle(borderPen, 1, 1, Width - 3, Height - 3);
+
+            TextRenderer.DrawText(
+                g,
+                currentZalgoText,
+                zalgoFont,
+                ClientRectangle,
+                Color.FromArgb(245, 70, 70),
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoClipping);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                animTimer.Stop();
+                animTimer.Dispose();
+                zalgoFont.Dispose();
+                borderPen.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    internal sealed class JumpscareOverlayControl : Control
+    {
+        private int frame;
+        private int jitterX;
+        private int jitterY;
+        private readonly Pen scanPen = new Pen(Color.FromArgb(35, 220, 35, 35), 1f);
+        private Font? cachedNoFont;
+        private Font? cachedMoreFont;
+        private Size cachedFontSize;
+
+        public JumpscareOverlayControl()
+        {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw |
+                ControlStyles.UserPaint,
+                true);
+        }
+
+        public void Reset()
+        {
+            frame = 0;
+            jitterX = 0;
+            jitterY = 0;
+            Invalidate();
+        }
+
+        public void NextFrame(int step, Random rng)
+        {
+            frame = step;
+            jitterX = rng.Next(-14, 15);
+            jitterY = rng.Next(-12, 13);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+
+            // Steady dark background (no high-frequency strobe flashing for photosensitivity safety)
+            g.Clear(Color.FromArgb(14, 6, 8));
+
+            // Subtle static scanlines
+            for (int y = (frame * 7) % 12; y < Height; y += 12)
+                g.DrawLine(scanPen, 0, y, Width, y);
+
+            if (cachedFontSize != Size || cachedNoFont == null || cachedMoreFont == null)
+            {
+                cachedNoFont?.Dispose();
+                cachedMoreFont?.Dispose();
+                cachedFontSize = Size;
+                float noSize = Math.Max(52f, Math.Min(Width * 0.30f, Height * 0.36f));
+                float moreSize = Math.Max(42f, Math.Min(Width * 0.23f, Height * 0.25f));
+                cachedNoFont = new Font("Impact", noSize, FontStyle.Bold, GraphicsUnit.Pixel);
+                cachedMoreFont = new Font("Impact", moreSize, FontStyle.Bold, GraphicsUnit.Pixel);
+            }
+
+            bool showMore = frame >= 16;
+            int exclamations = !showMore ? 0 : (frame < 32 ? 1 : 1 + (frame - 32) / 2);
+            string text = showMore
+                ? "NO\nMORE" + new string('!', exclamations)
+                : "NO";
+            Font font = showMore ? cachedMoreFont : cachedNoFont;
+            var rect = new Rectangle(jitterX, jitterY, Width, Height);
+            TextRenderer.DrawText(
+                g,
+                text,
+                font,
+                rect,
+                Color.FromArgb(245, 42, 42),
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoClipping);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                scanPen.Dispose();
+                cachedNoFont?.Dispose();
+                cachedMoreFont?.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 }

@@ -15,6 +15,11 @@ namespace Distancer_
         private static readonly IntPtr INVALID_HANDLE_VALUE = new IntPtr(-1);
         private static readonly int SelfPid = GetCurrentPid();
         private static string? cachedWardogsAppId;
+        private static readonly Regex AppsBlockRegex = new Regex("\"apps\"\\s*\\{", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex LaunchOptionsRegex = new Regex("\"LaunchOptions\"\\s+\"((?:\\\\.|[^\"])*)\"", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex LibraryPathRegex = new Regex("\"path\"\\s+\"([^\"]+)\"", RegexOptions.Compiled);
+        private static readonly Regex AcfNameRegex = new Regex("\"name\"\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex AcfAppIdRegex = new Regex("\"appid\"\\s+\"(\\d+)\"", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct PROCESSENTRY32W
@@ -147,7 +152,7 @@ namespace Distancer_
 
         private static string? ExtractAppLaunchOptions(string vdfContent, string appId)
         {
-            Match appsMatch = Regex.Match(vdfContent, "\"apps\"\\s*\\{", RegexOptions.IgnoreCase);
+            Match appsMatch = AppsBlockRegex.Match(vdfContent);
             if (!appsMatch.Success)
                 return null;
 
@@ -167,7 +172,7 @@ namespace Distancer_
                 return null;
 
             string appBlock = appsBlock.Substring(appStart, appEnd - appStart);
-            Match optMatch = Regex.Match(appBlock, "\"LaunchOptions\"\\s+\"((?:\\\\.|[^\"])*)\"", RegexOptions.IgnoreCase);
+            Match optMatch = LaunchOptionsRegex.Match(appBlock);
             if (!optMatch.Success)
                 return null;
 
@@ -336,7 +341,7 @@ namespace Distancer_
             if (File.Exists(libraryVdf))
             {
                 string content = File.ReadAllText(libraryVdf);
-                foreach (Match m in Regex.Matches(content, "\"path\"\\s+\"([^\"]+)\""))
+                foreach (Match m in LibraryPathRegex.Matches(content))
                 {
                     string folder = m.Groups[1].Value.Replace(@"\\", @"\");
                     if (Directory.Exists(folder) && !libraryFolders.Contains(folder))
@@ -355,13 +360,13 @@ namespace Distancer_
                     try
                     {
                         string text = File.ReadAllText(acf);
-                        Match nameMatch = Regex.Match(text, "\"name\"\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase);
+                        Match nameMatch = AcfNameRegex.Match(text);
                         if (!nameMatch.Success)
                             continue;
 
                         if (nameMatch.Groups[1].Value.IndexOf("wardogs", StringComparison.OrdinalIgnoreCase) >= 0)
                         {
-                            Match idMatch = Regex.Match(text, "\"appid\"\\s+\"(\\d+)\"", RegexOptions.IgnoreCase);
+                            Match idMatch = AcfAppIdRegex.Match(text);
                             if (idMatch.Success)
                             {
                                 cachedWardogsAppId = idMatch.Groups[1].Value;

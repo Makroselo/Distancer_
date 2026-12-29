@@ -18,10 +18,9 @@ namespace Distancer_
 
         public bool DistancerActive { get; set; } = true;
         public bool F6Standby { get; set; } = false;
-        public bool RunWithWardogs { get; set; } = false;
         public bool HideWhenStart { get; set; } = false;
-        public bool MinimizeToTray { get; set; } = false;
         public bool AutoUpdate { get; set; } = true;
+        public int AutoClickerCps { get; set; } = 20;
         public bool InstallPromptShown { get; set; } = false;
         public bool SteamLaunchConfigured { get; set; } = false;
         public bool DarkTheme { get; set; } = true;
@@ -42,17 +41,14 @@ namespace Distancer_
                 if (key.GetValue("F6Standby") is int f)
                     settings.F6Standby = f == 1;
 
-                if (key.GetValue("RunWithWardogs") is int rw)
-                    settings.RunWithWardogs = rw == 1;
-
                 if (key.GetValue("HideWhenStart") is int hs)
                     settings.HideWhenStart = hs == 1;
 
-                if (key.GetValue("MinimizeToTray") is int mt)
-                    settings.MinimizeToTray = mt == 1;
-
                 if (key.GetValue("AutoUpdate") is int au)
                     settings.AutoUpdate = au == 1;
+
+                if (key.GetValue("AutoClickerCps") is int cps)
+                    settings.AutoClickerCps = NormalizeCps(cps);
 
                 if (key.GetValue("InstallPromptShown") is int ip)
                     settings.InstallPromptShown = ip == 1;
@@ -84,10 +80,9 @@ namespace Distancer_
 
                 key.SetValue("DistancerActive", DistancerActive ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("F6Standby", F6Standby ? 1 : 0, RegistryValueKind.DWord);
-                key.SetValue("RunWithWardogs", RunWithWardogs ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("HideWhenStart", HideWhenStart ? 1 : 0, RegistryValueKind.DWord);
-                key.SetValue("MinimizeToTray", MinimizeToTray ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("AutoUpdate", AutoUpdate ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("AutoClickerCps", NormalizeCps(AutoClickerCps), RegistryValueKind.DWord);
                 key.SetValue("InstallPromptShown", InstallPromptShown ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("SteamLaunchConfigured", SteamLaunchConfigured ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("DarkTheme", DarkTheme ? 1 : 0, RegistryValueKind.DWord);
@@ -97,6 +92,12 @@ namespace Distancer_
             {
                 Debug.WriteLine(ex);
             }
+        }
+
+        public static int NormalizeCps(int cps, int maxCps = 200)
+        {
+            int clamped = Math.Max(5, Math.Min(maxCps, cps));
+            return (int)Math.Round(clamped / 5.0) * 5;
         }
 
         public static AppLanguage DetectSystemLanguage()
@@ -174,8 +175,6 @@ namespace Distancer_
         public static string TabMain(AppLanguage l) => Pick(l, "Lobby", "Lobi", "Lobby");
         public static string TabSettings(AppLanguage l) => Pick(l, "Settings", "Ayarlar", "Optionen");
         public static string TabHelp(AppLanguage l) => Pick(l, "Help", "Yardım", "Hilfe");
-        public static string SettingsTitle(AppLanguage l) => Pick(l, "Settings", "Ayarlar", "Einstellungen");
-        public static string RunWithWardogs(AppLanguage l) => Pick(l, "Run with Wardogs", "Wardogs ile çalıştır", "Mit Wardogs starten");
         public static string CopyOpenSteam(AppLanguage l) => Pick(l,
             "Auto-launch with Wardogs (Steam)",
             "Wardogs ile otomatik başlat (Steam)",
@@ -197,25 +196,47 @@ namespace Distancer_
             "Kopyalandı! Steam > Wardogs > Özellikler > Genel > Başlatma Seçenekleri",
             "Kopiert! Steam > Wardogs > Eigenschaften > Allgemein > Startoptionen");
         public static string HideWhenStart(AppLanguage l) => Pick(l, "Hide when start", "Başlangıçta gizle", "Beim Start ausblenden");
-        public static string MinimizeToTray(AppLanguage l) => Pick(l, "Minimize to tray", "Küçültünce tepsiye gönder", "In den Tray minimieren");
         public static string AutoUpdate(AppLanguage l) => Pick(l, "Auto update", "Otomatik güncelle", "Auto-Update");
+        public static string CpsNormalTooltip(AppLanguage l) => Pick(l,
+            "Default: 20 CPS (recommended max: 30 CPS)",
+            "Varsayılan: 20 CPS (önerilen üst sınır: 30 CPS)",
+            "Standard: 20 CPS (empfohlenes Maximum: 30 CPS)");
+        public static string CpsHighWarningTooltip(AppLanguage l) => Pick(l,
+            "High CPS (over 30) may cause some games to miss clicks.",
+            "Yüksek CPS (30 üstü) bazı oyunlarda tıklamaların algılanmamasına yol açabilir.",
+            "Hohe CPS (über 30) können dazu führen, dass manche Spiele Klicks nicht erkennen.");
+        public static string CpsDangerTooltip(AppLanguage l) => Pick(l,
+            "Extreme CPS! Games may drop clicks or behave unexpectedly. Use at your own risk.",
+            "Aşırı CPS! Oyunlar tıklamaları kaçırabilir veya kararsız davranabilir. Sorumluluk sende.",
+            "Extreme CPS! Spiele können Klicks verwerfen. Nutzung auf eigene Gefahr.");
+        public static string CpsMoreOff(AppLanguage l) => Pick(l, "More?", "Daha?", "Mehr?");
+        public static string CpsMoreOn(AppLanguage l) => Pick(l, "MORE!", "DAHA!", "MEHR!");
+        public static string CpsMoreTooltip(AppLanguage l) => Pick(l,
+            "Unlock 5–80 CPS overdrive mode (at your own risk).",
+            "5–80 CPS sınırını aç (sorumluluk sende).",
+            "5–80 CPS Overdrive freischalten (auf eigene Gefahr).");
+        public static string CpsPsstOff(AppLanguage l) => "psst";
+        public static string CpsPsstOn(AppLanguage l) => "psst!";
+        public static string CpsPsstTooltip(AppLanguage l) => Pick(l,
+            "Psst... unlock hidden 5–200 CPS void zone.",
+            "Psst... gizli 5–200 CPS bölgesini aç.",
+            "Psst... versteckte 5–200 CPS Zone öffnen.");
         public static string ThemeLabel(AppLanguage l) => Pick(l, "Theme", "Tema", "Design");
         public static string ThemeDark(AppLanguage l) => Pick(l, "Dark", "Koyu", "Dunkel");
         public static string ThemeLight(AppLanguage l) => Pick(l, "Light", "Açık", "Hell");
         public static string LanguageLabel(AppLanguage l) => Pick(l, "Language", "Dil", "Sprache");
-        public static string CloseBtn(AppLanguage l) => Pick(l, "Close", "Kapat", "Schließen");
 
-        public static string HelpTitle(AppLanguage l) => Pick(l, "How to Use", "Nasıl Kullanılır", "Anleitung");
         public static string HelpBody(AppLanguage l) => Pick(l,
             "1. F7 & F8 — Mortar Distance Calculator\n" +
             "   • Open the map in Wardogs, right-click a point and select \"Mark the coordinates\".\n" +
             "   • When the in-game chat opens with coordinates, press F7 (Mortar) or F8 (Target).\n" +
             "   • Once both are captured, the distance is calculated and pasted back into chat automatically.\n" +
             "   • Your previous clipboard content is restored afterward.\n\n" +
-            "2. F6 — AutoClicker (20 CPS)\n" +
-            "   • Enable F6 in the app (Standby), then press F6 anytime in-game to start or stop clicking.\n\n" +
+            "2. F6 — AutoClicker (5–45 CPS)\n" +
+            "   • Enable F6 in the app (Standby), then press F6 anytime in-game to start or stop clicking.\n" +
+            "   • You can adjust CPS in Settings (default 20; above 30 may be missed by some games).\n\n" +
             "3. Run with Wardogs\n" +
-            "   • Open Settings, click \"Copy & Open Steam\", and paste into Properties → General → Launch Options.\n" +
+            "   • Open Settings, click \"Auto-launch with Wardogs (Steam)\", and paste into the opened Launch Options.\n" +
             "   • Distancer+ will start with the game and close automatically when Wardogs exits.",
 
             "1. F7 & F8 — Havan Mesafe Hesaplayıcı\n" +
@@ -223,10 +244,11 @@ namespace Distancer_
             "   • Oyun içi sohbet koordinatla açıldığında F7 (Havan) veya F8 (Hedef) tuşuna basın.\n" +
             "   • İki koordinat da alındığında mesafe otomatik hesaplanıp sohbete yapıştırılır.\n" +
             "   • Önceki pano içeriğiniz işlem sonunda geri yüklenir.\n\n" +
-            "2. F6 — AutoClicker (20 CPS)\n" +
-            "   • Uygulamadan F6'yı açın (Beklemede); oyun içinde F6'ya basarak başlatıp durdurabilirsiniz.\n\n" +
+            "2. F6 — AutoClicker (5–45 CPS)\n" +
+            "   • Uygulamadan F6'yı açın (Beklemede); oyun içinde F6'ya basarak başlatıp durdurabilirsiniz.\n" +
+            "   • Hızı Ayarlar'dan değiştirebilirsiniz (varsayılan 20; 30 üstü bazı oyunlarda algılanmayabilir).\n\n" +
             "3. Wardogs ile Çalıştır\n" +
-            "   • Ayarlar'da \"Kopyala ve Steam'i Aç\" butonuna tıklayın ve Özellikler → Genel → Başlatma Seçenekleri alanına yapıştırın.\n" +
+            "   • Ayarlar'da \"Wardogs ile otomatik başlat (Steam)\" butonuna tıklayın ve açılan Başlatma Seçenekleri alanına yapıştırın.\n" +
             "   • Distancer+ oyunla birlikte açılır ve Wardogs kapanınca otomatik kapanır.",
 
             "1. F7 & F8 — Mörser-Distanzrechner\n" +
@@ -234,10 +256,11 @@ namespace Distancer_
             "   • Wenn sich der Chat mit den Koordinaten öffnet, drücke F7 (Mörser) oder F8 (Ziel).\n" +
             "   • Sobald beide erfasst sind, wird die Distanz berechnet und automatisch in den Chat eingefügt.\n" +
             "   • Deine vorherige Zwischenablage wird danach wiederhergestellt.\n\n" +
-            "2. F6 — AutoClicker (20 CPS)\n" +
-            "   • Aktiviere F6 in der App (Bereit) und drücke im Spiel F6 zum Starten oder Stoppen.\n\n" +
+            "2. F6 — AutoClicker (5–45 CPS)\n" +
+            "   • Aktiviere F6 in der App (Bereit) und drücke im Spiel F6 zum Starten oder Stoppen.\n" +
+            "   • Die CPS lassen sich in den Optionen anpassen (Standard 20; über 30 erkennen manche Spiele nicht alle Klicks).\n\n" +
             "3. Mit Wardogs starten\n" +
-            "   • Öffne Einstellungen, klicke auf \"Kopieren & Steam öffnen\" und füge es unter Eigenschaften → Allgemein → Startoptionen ein.\n" +
+            "   • Öffne Optionen, klicke auf \"Mit Wardogs starten (Steam)\" und füge es in die geöffneten Startoptionen ein.\n" +
             "   • Distancer+ startet mit dem Spiel und beendet sich automatisch, wenn Wardogs geschlossen wird."
         );
 

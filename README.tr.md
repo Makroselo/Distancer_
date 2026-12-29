@@ -2,7 +2,7 @@
 
 # Distancer+
 
-**Wardogs için tek dosya, kurulum gerektirmeyen çok küçük Windows havan mesafe hesaplayıcı ve 20 CPS AutoClicker.**
+**Wardogs için tek dosya, kurulum gerektirmeyen küçük Windows havan mesafe hesaplayıcı ve ayarlanabilir AutoClicker.**
 
 [🇬🇧 English](README.md) · [📥 Son Sürümü İndir](https://github.com/Makroselo/Distancer_/releases/latest)
 
@@ -17,18 +17,23 @@
 ## Özellikler
 
 - **Oyun İçi Koordinat Yakalama (`F7` / `F8`):** Wardogs'ta **Koordinatları işaretle** (*Mark the coordinates*) ile sohbete yazılan `x..., y...` koordinatını sohbetten keserek alır, iki nokta arasındaki mesafeyi metre cinsinden hesaplar, sonucu (`...m`) sohbete geri yapıştırır ve işlem sonunda panodaki eski içeriğinizi geri yükler.
-- **20 CPS AutoClicker (`F6`):** `SendInput` ile donanım seviyesinde sol tık basar; penceredeki buton ve global kısayol ile açılıp kapatılabilir.
+- **Ayarlanabilir AutoClicker (`F6`):** `SendInput` ile donanım seviyesinde sol tık basar; **Ayarlar** sekmesindeki slider ile tıklama hızı ayarlanabilir (`5–50 CPS`, varsayılan `20 CPS`). Global kısayol ve penceredeki buton ile açılıp kapatılabilir.
+- **Tek Pencereli Sekmeli Arayüz:** Ek popup pencereler olmadan tek bir kompakt pencerede **Lobi**, **Ayarlar** ve **Yardım** sekmeleri.
+- **Çoklu Dil ve Tema Desteği:** İlk açılışta sistem dilini otomatik algılayan **English**, **Türkçe** ve **Deutsch** desteği; **Koyu** ve **Açık** tema seçenekleri.
+- **Wardogs ile Otomatik Başlatma (Steam):** Başlatma komutunu kopyalayıp Steam Özellikler penceresini açar; Distancer+ oyunla birlikte açılır ve Wardogs kapanınca otomatik kapanır.
+- **Önerilen Kurulum ve Başlat Menüsü Kısayolu:** İsteğe bağlı kurulum sihirbazı uygulamayı `%LocalAppData%\Programs\Distancer+\` klasörüne taşır, önerilen ayarları açar ve Windows Başlat menüsüne kısayol ekler.
+- **Sistem Tepsisi Desteği:** Küçültüldüğünde her zaman sistem tepsisine iner; isteğe bağlı **Başlangıçta gizle** ayarı bulunur.
+- **Otomatik Güncelleme:** Açılışta [GitHub Releases](https://github.com/Makroselo/Distancer_/releases) üzerinden yeni sürümü kontrol eder; **Otomatik güncelle** açıkken sessizce, kapalıyken onay sorarak günceller.
 - **Taşınabilir ve Çok Küçük:** `.NET Framework 4.8` üzerinde çalışır (Windows 10/11'de hazır gelir); kurulum veya ekstra paket gerektirmez.
-- **Otomatik Güncelleme:** Açılışta [GitHub Releases](https://github.com/Makroselo/Distancer_/releases) üzerinden yeni sürümü kontrol eder ve onayladığınızda uygulamayı yerinde günceller.
-- **Durum Hatırlama:** Aktif/pasif buton durumlarını yeniden başlatmalar arasında saklar.
 
 ---
 
 ## Hızlı Başlangıç
 
 1. **[Releases](https://github.com/Makroselo/Distancer_/releases/latest)** sayfasından en son sürümü indirin.
-2. Masaüstüne veya istediğiniz bir klasöre koyup doğrudan çalıştırın.
+2. `Distancer+.exe` dosyasını istediğiniz bir klasörden çalıştırın.
    > *İlk açılışta Windows SmartScreen uyarısı çıkarsa **Ek bilgi → Yine de çalıştır** seçeneğine tıklayın.*
+3. *(İsteğe bağlı)* İlk açılıştaki **Önerilen Kurulum** penceresiyle uygulamayı `%LocalAppData%\Programs\Distancer+\` klasörüne taşıyıp Steam'e bağlayabilirsiniz.
 
 ---
 
@@ -40,9 +45,7 @@
    - Kendi **Havan (Mortar)** konumunuz için **`F7`**,
    - **Hedef (Target)** konumu için **`F8`** tuşuna basın.
 3. İki koordinat da geçerli formatta alındığında **Distancer+** aradaki mesafeyi metre cinsinden hesaplar ve **sonucu otomatik olarak oyun sohbetine geri yapıştırır**.
-4. Uygulama içinden aktif edildiğinde **`F6`** tuşu ile **20 CPS AutoClicker**'ı başlatıp durdurabilirsiniz.
-
-> Penceredeki butonları kullanarak `F6` ve `F7`/`F8` kısayollarını istediğiniz zaman aktif veya pasif yapabilirsiniz.
+4. **Lobi** sekmesinden **F6**'yı açın (Beklemede); oyun içinde **`F6`** tuşu ile **AutoClicker**'ı başlatıp durdurabilirsiniz. Tıklama hızını **Ayarlar** sekmesinden değiştirebilirsiniz.
 
 ---
 

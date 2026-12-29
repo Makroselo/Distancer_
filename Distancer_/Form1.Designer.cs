@@ -30,10 +30,13 @@
         // Settings panel controls
         private Label lblHideWhenStart;
         private Elegant.RButton btnHideWhenStart;
-        private Label lblMinimizeToTray;
-        private Elegant.RButton btnMinimizeToTray;
         private Label lblAutoUpdate;
         private Elegant.RButton btnAutoUpdate;
+        private Label lblCps;
+        private Elegant.RButton btnPsstCps;
+        private Elegant.RButton btnMoreCps;
+        private Elegant.ModernSlider sliderCps;
+        private Label lblCpsValue;
         private Label lblTheme;
         private Elegant.RButton btnThemeDark;
         private Elegant.RButton btnThemeLight;
@@ -84,10 +87,13 @@
 
             this.lblHideWhenStart = new System.Windows.Forms.Label();
             this.btnHideWhenStart = new Elegant.RButton();
-            this.lblMinimizeToTray = new System.Windows.Forms.Label();
-            this.btnMinimizeToTray = new Elegant.RButton();
             this.lblAutoUpdate = new System.Windows.Forms.Label();
             this.btnAutoUpdate = new Elegant.RButton();
+            this.lblCps = new System.Windows.Forms.Label();
+            this.btnPsstCps = new Elegant.RButton();
+            this.btnMoreCps = new Elegant.RButton();
+            this.sliderCps = new Elegant.ModernSlider();
+            this.lblCpsValue = new System.Windows.Forms.Label();
             this.lblTheme = new System.Windows.Forms.Label();
             this.btnThemeDark = new Elegant.RButton();
             this.btnThemeLight = new Elegant.RButton();
@@ -320,66 +326,104 @@
             this.pnlSettings.TabIndex = 4;
             this.pnlSettings.Visible = false;
 
+            this.lblCps.AutoSize = true;
+            this.lblCps.Font = new System.Drawing.Font("Segoe UI Semibold", 9.5F, System.Drawing.FontStyle.Bold);
+            this.lblCps.Location = new System.Drawing.Point(27, 8);
+            this.lblCps.Name = "lblCps";
+            this.lblCps.Text = "AutoClicker";
+
+            this.btnPsstCps.Activated = false;
+            this.btnPsstCps.BorderRadius = 5;
+            this.btnPsstCps.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.btnPsstCps.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnPsstCps.Font = new System.Drawing.Font("Segoe UI", 7.5F, System.Drawing.FontStyle.Italic);
+            this.btnPsstCps.Location = new System.Drawing.Point(277, 4);
+            this.btnPsstCps.Name = "btnPsstCps";
+            this.btnPsstCps.Size = new System.Drawing.Size(54, 24);
+            this.btnPsstCps.Text = "psst";
+            this.btnPsstCps.UseMnemonic = false;
+            this.btnPsstCps.UseVisualStyleBackColor = false;
+            this.btnPsstCps.Visible = false;
+            this.btnPsstCps.Click += new System.EventHandler(this.btnPsstCps_Click);
+
+            this.btnMoreCps.Activated = false;
+            this.btnMoreCps.BorderRadius = 5;
+            this.btnMoreCps.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.btnMoreCps.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnMoreCps.Font = new System.Drawing.Font("Segoe UI", 7.5F, System.Drawing.FontStyle.Bold);
+            this.btnMoreCps.Location = new System.Drawing.Point(337, 4);
+            this.btnMoreCps.Name = "btnMoreCps";
+            this.btnMoreCps.Size = new System.Drawing.Size(78, 24);
+            this.btnMoreCps.Text = "More?";
+            this.btnMoreCps.UseMnemonic = false;
+            this.btnMoreCps.UseVisualStyleBackColor = false;
+            this.btnMoreCps.Visible = false;
+            this.btnMoreCps.Click += new System.EventHandler(this.btnMoreCps_Click);
+
+            this.sliderCps.Location = new System.Drawing.Point(27, 30);
+            this.sliderCps.Name = "sliderCps";
+            this.sliderCps.Size = new System.Drawing.Size(306, 28);
+            this.sliderCps.Min = 5;
+            this.sliderCps.Max = 50;
+            this.sliderCps.Step = 5;
+            this.sliderCps.DefaultMark = 20;
+            this.sliderCps.WarningThreshold = 30;
+            this.sliderCps.DangerThreshold = 45;
+            this.sliderCps.VoidThreshold = 80;
+            this.sliderCps.Value = 20;
+            this.sliderCps.ValueChanged += new System.EventHandler(this.sliderCps_ValueChanged);
+
+            this.lblCpsValue.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
+            this.lblCpsValue.Location = new System.Drawing.Point(337, 32);
+            this.lblCpsValue.Name = "lblCpsValue";
+            this.lblCpsValue.Size = new System.Drawing.Size(78, 24);
+            this.lblCpsValue.Text = "20 CPS";
+            this.lblCpsValue.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+
             this.lblHideWhenStart.AutoSize = true;
             this.lblHideWhenStart.Font = new System.Drawing.Font("Segoe UI Semibold", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblHideWhenStart.Location = new System.Drawing.Point(27, 15);
+            this.lblHideWhenStart.Location = new System.Drawing.Point(27, 72);
             this.lblHideWhenStart.Name = "lblHideWhenStart";
 
             this.btnHideWhenStart.BorderRadius = 6;
             this.btnHideWhenStart.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnHideWhenStart.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnHideWhenStart.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
-            this.btnHideWhenStart.Location = new System.Drawing.Point(299, 10);
+            this.btnHideWhenStart.Location = new System.Drawing.Point(299, 65);
             this.btnHideWhenStart.Name = "btnHideWhenStart";
-            this.btnHideWhenStart.Size = new System.Drawing.Size(116, 34);
+            this.btnHideWhenStart.Size = new System.Drawing.Size(116, 36);
             this.btnHideWhenStart.UseMnemonic = false;
             this.btnHideWhenStart.UseVisualStyleBackColor = false;
             this.btnHideWhenStart.Click += new System.EventHandler(this.btnHideWhenStart_Click);
 
-            this.lblMinimizeToTray.AutoSize = true;
-            this.lblMinimizeToTray.Font = new System.Drawing.Font("Segoe UI Semibold", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblMinimizeToTray.Location = new System.Drawing.Point(27, 57);
-            this.lblMinimizeToTray.Name = "lblMinimizeToTray";
-
-            this.btnMinimizeToTray.BorderRadius = 6;
-            this.btnMinimizeToTray.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.btnMinimizeToTray.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnMinimizeToTray.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
-            this.btnMinimizeToTray.Location = new System.Drawing.Point(299, 52);
-            this.btnMinimizeToTray.Name = "btnMinimizeToTray";
-            this.btnMinimizeToTray.Size = new System.Drawing.Size(116, 34);
-            this.btnMinimizeToTray.UseMnemonic = false;
-            this.btnMinimizeToTray.UseVisualStyleBackColor = false;
-            this.btnMinimizeToTray.Click += new System.EventHandler(this.btnMinimizeToTray_Click);
-
             this.lblAutoUpdate.AutoSize = true;
             this.lblAutoUpdate.Font = new System.Drawing.Font("Segoe UI Semibold", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblAutoUpdate.Location = new System.Drawing.Point(27, 99);
+            this.lblAutoUpdate.Location = new System.Drawing.Point(27, 116);
             this.lblAutoUpdate.Name = "lblAutoUpdate";
 
             this.btnAutoUpdate.BorderRadius = 6;
             this.btnAutoUpdate.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnAutoUpdate.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnAutoUpdate.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
-            this.btnAutoUpdate.Location = new System.Drawing.Point(299, 94);
+            this.btnAutoUpdate.Location = new System.Drawing.Point(299, 109);
             this.btnAutoUpdate.Name = "btnAutoUpdate";
-            this.btnAutoUpdate.Size = new System.Drawing.Size(116, 34);
+            this.btnAutoUpdate.Size = new System.Drawing.Size(116, 36);
             this.btnAutoUpdate.UseMnemonic = false;
             this.btnAutoUpdate.UseVisualStyleBackColor = false;
             this.btnAutoUpdate.Click += new System.EventHandler(this.btnAutoUpdate_Click);
 
             this.lblTheme.AutoSize = true;
             this.lblTheme.Font = new System.Drawing.Font("Segoe UI Semibold", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblTheme.Location = new System.Drawing.Point(27, 138);
+            this.lblTheme.Location = new System.Drawing.Point(27, 160);
             this.lblTheme.Name = "lblTheme";
 
             this.btnThemeDark.BorderRadius = 6;
             this.btnThemeDark.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnThemeDark.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnThemeDark.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
-            this.btnThemeDark.Location = new System.Drawing.Point(27, 164);
+            this.btnThemeDark.Location = new System.Drawing.Point(215, 153);
             this.btnThemeDark.Name = "btnThemeDark";
-            this.btnThemeDark.Size = new System.Drawing.Size(190, 34);
+            this.btnThemeDark.Size = new System.Drawing.Size(96, 36);
             this.btnThemeDark.UseMnemonic = false;
             this.btnThemeDark.UseVisualStyleBackColor = false;
             this.btnThemeDark.Click += new System.EventHandler(this.btnThemeDark_Click);
@@ -388,25 +432,25 @@
             this.btnThemeLight.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnThemeLight.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnThemeLight.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
-            this.btnThemeLight.Location = new System.Drawing.Point(225, 164);
+            this.btnThemeLight.Location = new System.Drawing.Point(319, 153);
             this.btnThemeLight.Name = "btnThemeLight";
-            this.btnThemeLight.Size = new System.Drawing.Size(190, 34);
+            this.btnThemeLight.Size = new System.Drawing.Size(96, 36);
             this.btnThemeLight.UseMnemonic = false;
             this.btnThemeLight.UseVisualStyleBackColor = false;
             this.btnThemeLight.Click += new System.EventHandler(this.btnThemeLight_Click);
 
             this.lblLanguage.AutoSize = true;
             this.lblLanguage.Font = new System.Drawing.Font("Segoe UI Semibold", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblLanguage.Location = new System.Drawing.Point(27, 208);
+            this.lblLanguage.Location = new System.Drawing.Point(27, 202);
             this.lblLanguage.Name = "lblLanguage";
 
             this.btnLangEn.BorderRadius = 6;
             this.btnLangEn.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnLangEn.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnLangEn.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
-            this.btnLangEn.Location = new System.Drawing.Point(27, 234);
+            this.btnLangEn.Location = new System.Drawing.Point(27, 228);
             this.btnLangEn.Name = "btnLangEn";
-            this.btnLangEn.Size = new System.Drawing.Size(124, 34);
+            this.btnLangEn.Size = new System.Drawing.Size(124, 36);
             this.btnLangEn.Text = "English";
             this.btnLangEn.UseMnemonic = false;
             this.btnLangEn.UseVisualStyleBackColor = false;
@@ -416,9 +460,9 @@
             this.btnLangTr.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnLangTr.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnLangTr.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
-            this.btnLangTr.Location = new System.Drawing.Point(159, 234);
+            this.btnLangTr.Location = new System.Drawing.Point(159, 228);
             this.btnLangTr.Name = "btnLangTr";
-            this.btnLangTr.Size = new System.Drawing.Size(124, 34);
+            this.btnLangTr.Size = new System.Drawing.Size(124, 36);
             this.btnLangTr.Text = "Türkçe";
             this.btnLangTr.UseMnemonic = false;
             this.btnLangTr.UseVisualStyleBackColor = false;
@@ -428,9 +472,9 @@
             this.btnLangDe.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnLangDe.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnLangDe.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
-            this.btnLangDe.Location = new System.Drawing.Point(291, 234);
+            this.btnLangDe.Location = new System.Drawing.Point(291, 228);
             this.btnLangDe.Name = "btnLangDe";
-            this.btnLangDe.Size = new System.Drawing.Size(124, 34);
+            this.btnLangDe.Size = new System.Drawing.Size(124, 36);
             this.btnLangDe.Text = "Deutsch";
             this.btnLangDe.UseMnemonic = false;
             this.btnLangDe.UseVisualStyleBackColor = false;
@@ -440,7 +484,7 @@
             this.btnCopySteam.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnCopySteam.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnCopySteam.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
-            this.btnCopySteam.Location = new System.Drawing.Point(27, 276);
+            this.btnCopySteam.Location = new System.Drawing.Point(27, 274);
             this.btnCopySteam.Name = "btnCopySteam";
             this.btnCopySteam.Size = new System.Drawing.Size(388, 30);
             this.btnCopySteam.UseMnemonic = false;
@@ -448,16 +492,19 @@
             this.btnCopySteam.Click += new System.EventHandler(this.btnCopySteam_Click);
 
             this.lblSteamInfo.Font = new System.Drawing.Font("Segoe UI", 8F);
-            this.lblSteamInfo.Location = new System.Drawing.Point(27, 308);
+            this.lblSteamInfo.Location = new System.Drawing.Point(27, 306);
             this.lblSteamInfo.Name = "lblSteamInfo";
             this.lblSteamInfo.Size = new System.Drawing.Size(388, 18);
 
             this.pnlSettings.Controls.AddRange(new System.Windows.Forms.Control[]
             {
+                this.lblCps,
+                this.btnPsstCps,
+                this.btnMoreCps,
+                this.sliderCps,
+                this.lblCpsValue,
                 this.lblHideWhenStart,
                 this.btnHideWhenStart,
-                this.lblMinimizeToTray,
-                this.btnMinimizeToTray,
                 this.lblAutoUpdate,
                 this.btnAutoUpdate,
                 this.lblTheme,
