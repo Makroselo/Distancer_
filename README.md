@@ -8,7 +8,11 @@
 
 <br>
 
-![Distancer+ Preview](assets/preview.png)
+<p align="center">
+  <img src="assets/lobby.png" alt="Distancer+ Lobby" width="320" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="assets/settings.png" alt="Distancer+ Settings" width="320" />
+</p>
 
 </div>
 

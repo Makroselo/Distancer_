@@ -8,7 +8,11 @@
 
 <br>
 
-![Distancer+ Önizleme](assets/preview.png)
+<p align="center">
+  <img src="assets/lobby.png" alt="Distancer+ Lobi" width="320" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="assets/settings.png" alt="Distancer+ Ayarlar" width="320" />
+</p>
 
 </div>
 
