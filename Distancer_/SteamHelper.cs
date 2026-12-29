@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using System.Windows.Forms;
 
 namespace Distancer_
 {
@@ -206,6 +207,30 @@ namespace Distancer_
         /// Returns true if the game properties URI was launched.
         /// </summary>
         public static bool TryOpenWardogsLaunchOptions() => TryOpenWardogsSteamUri("steam://gameproperties/{0}");
+
+        public static void BringFormToFront(Form form)
+        {
+            if (form == null || form.IsDisposed)
+                return;
+
+            try
+            {
+                if (!form.Visible)
+                    form.Show();
+
+                if (form.WindowState == FormWindowState.Minimized)
+                    form.WindowState = FormWindowState.Normal;
+
+                bool prevTopMost = form.TopMost;
+                form.TopMost = true;
+                form.Activate();
+                form.TopMost = prevTopMost;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+            }
+        }
 
         /// <summary>
         /// Opens Wardogs' Steam Library details page (Play button view) if found.

@@ -104,10 +104,21 @@ namespace Distancer_
         private System.Windows.Forms.Timer f7StatusTimer;
         private System.Windows.Forms.Timer f8StatusTimer;
 
-        private HelpForm? activeHelpForm;
-        private SettingsForm? activeSettingsForm;
-        private DateTime lastHelpClosedByActivateUtc = DateTime.MinValue;
-        private DateTime lastSettingsClosedByActivateUtc = DateTime.MinValue;
+        private enum AppTab { Main, Settings, Help }
+        private AppTab currentTab = AppTab.Main;
+        private bool isSteamButtonShown = true;
+        private bool isSteamConfigShown = true;
+        private readonly int expandedClientHeight;
+        private readonly int compactClientHeight;
+        private readonly int expandedBottomBarY;
+        private readonly int compactBottomBarY;
+        private readonly int expandedHelpHeight;
+        private readonly int compactHelpHeight;
+#if DEBUG
+        private int debugPreviewState = 1; // 1: !Programs & !Steam, 2: !Programs & Steam, 3: Programs & Steam, 4: Programs & !Steam
+#endif
+        private bool steamCopied = false;
+        private System.Windows.Forms.Timer? steamPollTimer;
         private readonly ToolTip mainToolTip = new ToolTip();
         private System.Windows.Forms.Timer? wardogsUiTimer;
 
@@ -202,9 +213,28 @@ namespace Distancer_
                     ShowFromTray();
             };
 
+            expandedClientHeight = ClientSize.Height;
+            expandedBottomBarY = btnOpenFolder.Top;
+            compactBottomBarY = pnlMain.Top + rButton1.Top;
+            int bottomMargin = Math.Max(8, expandedClientHeight - btnOpenFolder.Bottom);
+            compactClientHeight = compactBottomBarY + btnOpenFolder.Height + bottomMargin;
+            expandedHelpHeight = txtHelpBody.Height;
+            int helpGap = Math.Max(6, expandedBottomBarY - (pnlHelp.Top + txtHelpBody.Bottom));
+            compactHelpHeight = Math.Max(120, compactBottomBarY - pnlHelp.Top - helpGap);
+            btnOpenFolder.BringToFront();
+            btnSteam.BringToFront();
+            btnRecommendedSetup.BringToFront();
+
+#if !DEBUG
             if (settings.HideWhenStart && !forceShow)
             {
                 allowShowDisplay = false;
+            }
+            else
+#endif
+            if (forceShow)
+            {
+                Shown += (_, _) => SteamHelper.BringFormToFront(this);
             }
 
             ApplyThemeAndLanguage();
@@ -256,51 +286,18 @@ namespace Distancer_
         {
             base.OnResize(e);
 
+#if !DEBUG
             if (WindowState == FormWindowState.Minimized && settings.MinimizeToTray && Visible)
             {
                 BeginInvoke((Action)HideToTray);
             }
+#endif
         }
 
         private void HideToTray()
         {
-            CloseChildPopups(fromMainActivate: false);
             allowShowDisplay = false;
             Hide();
-        }
-
-        protected override void OnActivated(EventArgs e)
-        {
-            base.OnActivated(e);
-            CloseChildPopups(fromMainActivate: true);
-        }
-
-        private void CloseChildPopups(bool fromMainActivate)
-        {
-            if (activeHelpForm != null && !activeHelpForm.IsDisposed)
-            {
-                if (fromMainActivate)
-                    lastHelpClosedByActivateUtc = DateTime.UtcNow;
-                activeHelpForm.Close();
-            }
-
-            if (activeSettingsForm != null && !activeSettingsForm.IsDisposed)
-            {
-                if (fromMainActivate)
-                    lastSettingsClosedByActivateUtc = DateTime.UtcNow;
-                activeSettingsForm.Close();
-            }
-        }
-
-        private static void CenterPopupOverOwner(Form popup, Form owner)
-        {
-            popup.StartPosition = FormStartPosition.Manual;
-            int x = owner.Left + (owner.Width - popup.Width) / 2;
-            int y = owner.Top + (owner.Height - popup.Height) / 2;
-            Rectangle workArea = Screen.FromControl(owner).WorkingArea;
-            x = Math.Max(workArea.Left, Math.Min(x, workArea.Right - popup.Width));
-            y = Math.Max(workArea.Top, Math.Min(y, workArea.Bottom - popup.Height));
-            popup.Location = new Point(x, y);
         }
 
         private void ShowFromTray()
@@ -381,7 +378,9 @@ namespace Distancer_
                 wardogsUiTimer.Start();
             }
 
+#if !DEBUG
             InstallHelper.EnsureStartMenuShortcut(Application.ExecutablePath);
+#endif
 
             if (!launchedWithGame && Visible && !settings.InstallPromptShown && !InstallHelper.IsInstalledInPrograms())
             {
@@ -404,20 +403,42 @@ namespace Distancer_
                 }
             }
 
-            if (!launchedWithGame && Visible &&
-                SteamHelper.HasMismatchedWardogsLaunchPath(Application.ExecutablePath, out string? configuredSteamExe))
+            if (SteamHelper.IsWardogsConfiguredForPath(Application.ExecutablePath))
             {
-                DialogResult updateChoice = MessageBox.Show(
-                    this,
-                    Strings.SteamPathMismatchMessage(settings.Language, configuredSteamExe ?? string.Empty),
-                    Strings.SteamPathMismatchTitle(settings.Language),
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Warning);
-
-                if (updateChoice == DialogResult.Yes)
+                if (!settings.SteamLaunchConfigured)
                 {
-                    Clipboard.SetText(SteamHelper.BuildLaunchCommand(Application.ExecutablePath));
-                    SteamHelper.TryOpenWardogsLaunchOptions();
+                    settings.SteamLaunchConfigured = true;
+                    settings.Save();
+                }
+            }
+            else if (!launchedWithGame && Visible)
+            {
+                if (SteamHelper.HasMismatchedWardogsLaunchPath(Application.ExecutablePath, out string? configuredSteamExe))
+                {
+                    DialogResult updateChoice = MessageBox.Show(
+                        this,
+                        Strings.SteamPathMismatchMessage(settings.Language, configuredSteamExe ?? string.Empty),
+                        Strings.SteamPathMismatchTitle(settings.Language),
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning);
+
+                    if (updateChoice == DialogResult.Yes)
+                    {
+                        Clipboard.SetText(SteamHelper.BuildLaunchCommand(Application.ExecutablePath));
+                        SteamHelper.TryOpenWardogsLaunchOptions();
+                    }
+                }
+                else if (settings.SteamLaunchConfigured)
+                {
+                    settings.SteamLaunchConfigured = false;
+                    settings.Save();
+
+                    MessageBox.Show(
+                        this,
+                        Strings.SteamAutoLaunchCancelledMessage(settings.Language),
+                        Strings.SteamAutoLaunchCancelledTitle(settings.Language),
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
                 }
             }
 
@@ -427,71 +448,200 @@ namespace Distancer_
 #endif
         }
 
-        private void btnHelp_Click(object? sender, EventArgs e)
+        private void btnTabMain_Click(object? sender, EventArgs e) => SelectTab(AppTab.Main);
+        private void btnTabSettings_Click(object? sender, EventArgs e) => SelectTab(AppTab.Settings);
+        private void btnTabHelp_Click(object? sender, EventArgs e) => SelectTab(AppTab.Help);
+
+        private void SelectTab(AppTab tab)
         {
-            if (DateTime.UtcNow - lastHelpClosedByActivateUtc < TimeSpan.FromMilliseconds(250))
-            {
-                lastHelpClosedByActivateUtc = DateTime.MinValue;
+            currentTab = tab;
+            pnlMain.Visible = tab == AppTab.Main;
+            pnlSettings.Visible = tab == AppTab.Settings;
+            pnlHelp.Visible = tab == AppTab.Help;
+            ApplyTabStyles();
+            UpdateBottomBarLayout();
+        }
+
+        private void btnHideWhenStart_Click(object? sender, EventArgs e)
+        {
+            settings.HideWhenStart = !settings.HideWhenStart;
+            settings.Save();
+            ApplyThemeAndLanguage();
+        }
+
+        private void btnMinimizeToTray_Click(object? sender, EventArgs e)
+        {
+            settings.MinimizeToTray = !settings.MinimizeToTray;
+            settings.Save();
+            ApplyThemeAndLanguage();
+        }
+
+        private void btnAutoUpdate_Click(object? sender, EventArgs e)
+        {
+            settings.AutoUpdate = !settings.AutoUpdate;
+            settings.Save();
+            ApplyThemeAndLanguage();
+        }
+
+        private void btnThemeDark_Click(object? sender, EventArgs e)
+        {
+            if (settings.DarkTheme)
                 return;
+            settings.DarkTheme = true;
+            settings.Save();
+            ApplyThemeAndLanguage();
+        }
+
+        private void btnThemeLight_Click(object? sender, EventArgs e)
+        {
+            if (!settings.DarkTheme)
+                return;
+            settings.DarkTheme = false;
+            settings.Save();
+            ApplyThemeAndLanguage();
+        }
+
+        private void btnLangEn_Click(object? sender, EventArgs e) => SetLanguage(AppLanguage.En);
+        private void btnLangTr_Click(object? sender, EventArgs e) => SetLanguage(AppLanguage.Tr);
+        private void btnLangDe_Click(object? sender, EventArgs e) => SetLanguage(AppLanguage.De);
+
+        private void SetLanguage(AppLanguage language)
+        {
+            if (settings.Language == language)
+                return;
+            settings.Language = language;
+            settings.Save();
+            ApplyThemeAndLanguage();
+        }
+
+        private void btnCopySteam_Click(object? sender, EventArgs e)
+        {
+            string command = SteamHelper.BuildLaunchCommand(Application.ExecutablePath);
+            Clipboard.SetText(command);
+
+            bool openedProperties = SteamHelper.TryOpenWardogsLaunchOptions();
+            steamCopied = true;
+            lblSteamInfo.Text = openedProperties
+                ? Strings.SteamCopiedFound(settings.Language)
+                : Strings.SteamCopiedNotFound(settings.Language);
+            lblSteamInfo.ForeColor = settings.DarkTheme
+                ? Color.FromArgb(155, 215, 155)
+                : Color.FromArgb(30, 125, 55);
+
+            if (openedProperties)
+                StartSteamPasteWatch();
+        }
+
+        private void StartSteamPasteWatch()
+        {
+            if (steamPollTimer == null)
+            {
+                steamPollTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+                steamPollTimer.Tick += (s, e) => CheckSteamPaste();
             }
 
-            if (activeHelpForm != null && !activeHelpForm.IsDisposed)
-            {
-                activeHelpForm.Close();
-                return;
-            }
+            if (!CheckSteamPaste())
+                steamPollTimer.Start();
+        }
 
-            CloseChildPopups(fromMainActivate: false);
+        private bool CheckSteamPaste()
+        {
+            if (IsDisposed || !SteamHelper.IsWardogsConfiguredForPath(Application.ExecutablePath))
+                return false;
 
-            var help = new HelpForm(settings);
-            help.FormClosed += (_, _) =>
-            {
-                if (ReferenceEquals(activeHelpForm, help))
-                    activeHelpForm = null;
-            };
-            activeHelpForm = help;
-            CenterPopupOverOwner(help, this);
-            help.Show(this);
+            steamPollTimer?.Stop();
+            settings.SteamLaunchConfigured = true;
+            settings.Save();
+            ApplyThemeAndLanguage();
+            SteamHelper.BringFormToFront(this);
+            return true;
+        }
+
+        private void btnOpenFolder_Click(object? sender, EventArgs e)
+        {
+            InstallHelper.OpenCurrentLocation();
         }
 
         private void btnSteam_Click(object? sender, EventArgs e)
         {
+#if DEBUG
+            debugPreviewState = (debugPreviewState % 4) + 1;
+            ApplyThemeAndLanguage();
+#else
             SteamHelper.OpenWardogsInLibrary();
+#endif
+        }
+
+        private void btnRecommendedSetup_Click(object? sender, EventArgs e)
+        {
+            using var quickSetup = new QuickSetupForm(settings, ApplyThemeAndLanguage);
+            quickSetup.ShowDialog(this);
         }
 
         private void UpdateSteamButtonVisibility(bool? isWardogsRunning = null)
         {
             bool running = isWardogsRunning ?? SteamHelper.IsWardogsRunning();
             bool shouldShow = !running;
-            if (btnSteam.Visible != shouldShow)
-                btnSteam.Visible = shouldShow;
+            isSteamButtonShown = shouldShow;
+            bool visibleNow = currentTab != AppTab.Help && shouldShow;
+            if (btnSteam.Visible != visibleNow)
+                btnSteam.Visible = visibleNow;
+            UpdateBottomBarLayout();
         }
 
-        private void btnSettings_Click(object? sender, EventArgs e)
+        private void UpdateBottomBarLayout()
         {
-            if (DateTime.UtcNow - lastSettingsClosedByActivateUtc < TimeSpan.FromMilliseconds(250))
-            {
-                lastSettingsClosedByActivateUtc = DateTime.MinValue;
-                return;
-            }
+            bool isInstalledInPrograms =
+#if DEBUG
+                (debugPreviewState == 3 || debugPreviewState == 4);
+#else
+                InstallHelper.IsInstalledInPrograms();
+#endif
 
-            if (activeSettingsForm != null && !activeSettingsForm.IsDisposed)
-            {
-                activeSettingsForm.Close();
-                return;
-            }
+            bool isHelpTab = currentTab == AppTab.Help;
+            bool isState1 = !isInstalledInPrograms && isSteamConfigShown;
+            bool showRecommendedButton = !isHelpTab && (isState1 || (!isInstalledInPrograms && currentTab == AppTab.Settings));
+            bool useCompactLayout = !isState1 && (currentTab != AppTab.Settings || !isSteamConfigShown);
+            int barY = useCompactLayout ? compactBottomBarY : expandedBottomBarY;
+            int targetHeight = useCompactLayout ? compactClientHeight : expandedClientHeight;
+            int bottomMargin = Math.Max(8, expandedClientHeight - (expandedBottomBarY + btnOpenFolder.Height));
+            int targetHelpPanelHeight = Math.Max(140, targetHeight - pnlHelp.Top);
+            int targetHelpHeight = Math.Max(120, targetHelpPanelHeight - txtHelpBody.Top - bottomMargin);
 
-            CloseChildPopups(fromMainActivate: false);
+            btnOpenFolder.Top = barY;
+            btnSteam.Top = barY;
+            btnRecommendedSetup.Top = barY;
+            btnOpenFolder.Visible = !isHelpTab;
+            btnSteam.Visible = !isHelpTab && isSteamButtonShown;
+            btnRecommendedSetup.Visible = showRecommendedButton;
 
-            var settingsForm = new SettingsForm(settings, ApplyThemeAndLanguage);
-            settingsForm.FormClosed += (_, _) =>
-            {
-                if (ReferenceEquals(activeSettingsForm, settingsForm))
-                    activeSettingsForm = null;
-            };
-            activeSettingsForm = settingsForm;
-            CenterPopupOverOwner(settingsForm, this);
-            settingsForm.Show(this);
+            if (pnlHelp.Height != targetHelpPanelHeight)
+                pnlHelp.Height = targetHelpPanelHeight;
+
+            if (txtHelpBody.Height != targetHelpHeight)
+                txtHelpBody.Height = targetHelpHeight;
+
+            if (ClientSize.Height != targetHeight)
+                ClientSize = new Size(ClientSize.Width, targetHeight);
+
+            int gap = Math.Max(4, btnSteam.Left - btnOpenFolder.Right);
+            int left = isSteamButtonShown ? btnSteam.Right + gap : btnOpenFolder.Right + gap;
+            btnRecommendedSetup.Left = left;
+            btnRecommendedSetup.Width = Math.Max(120, btnTabHelp.Right - left);
+        }
+
+        private void ApplyTabStyles()
+        {
+            bool dark = settings.DarkTheme;
+            Color activeFg = dark ? Color.White : Color.FromArgb(28, 28, 34);
+            Color dimmed = dark ? Color.Gray : Color.FromArgb(125, 128, 138);
+            Color btnBg = dark ? Color.FromArgb(43, 43, 43) : Color.FromArgb(230, 232, 238);
+            Color btnBorder = dark ? Color.FromArgb(72, 72, 72) : Color.FromArgb(175, 180, 190);
+            Color accentBlue = dark ? Color.FromArgb(56, 189, 248) : Color.FromArgb(0, 120, 215);
+
+            ApplySegmentStyle(btnTabMain, currentTab == AppTab.Main, dark, btnBg, activeFg, dimmed, btnBorder, accentBlue);
+            ApplySegmentStyle(btnTabSettings, currentTab == AppTab.Settings, dark, btnBg, activeFg, dimmed, btnBorder, accentBlue);
+            ApplySegmentStyle(btnTabHelp, currentTab == AppTab.Help, dark, btnBg, activeFg, dimmed, btnBorder, accentBlue);
         }
 
         private void ApplyThemeAndLanguage()
@@ -499,11 +649,46 @@ namespace Distancer_
             AppLanguage lang = settings.Language;
             bool dark = settings.DarkTheme;
 
+            // Tabs
+            btnTabMain.Text = Strings.TabMain(lang);
+            btnTabSettings.Text = Strings.TabSettings(lang);
+            btnTabHelp.Text = Strings.TabHelp(lang);
+
+            // Main tab texts
             label1.Text = Strings.F6Title(lang);
             lblF7Title.Text = Strings.F7Title(lang);
             lblF8Title.Text = Strings.F8Title(lang);
             lblDistanceTitle.Text = Strings.DistanceTitle(lang);
 
+            // Settings tab texts
+            lblHideWhenStart.Text = Strings.HideWhenStart(lang);
+            lblMinimizeToTray.Text = Strings.MinimizeToTray(lang);
+            lblAutoUpdate.Text = Strings.AutoUpdate(lang);
+            lblTheme.Text = Strings.ThemeLabel(lang);
+            btnThemeDark.Text = Strings.ThemeDark(lang);
+            btnThemeLight.Text = Strings.ThemeLight(lang);
+            lblLanguage.Text = Strings.LanguageLabel(lang);
+            btnCopySteam.Text = Strings.CopyOpenSteam(lang);
+            if (!steamCopied)
+                lblSteamInfo.Text = Strings.SteamHint(lang);
+
+            bool showSteamConfig =
+#if DEBUG
+                (debugPreviewState == 1 || debugPreviewState == 4);
+#else
+                !SteamHelper.IsWardogsConfiguredForPath(Application.ExecutablePath);
+#endif
+            isSteamConfigShown = showSteamConfig;
+            btnCopySteam.Visible = showSteamConfig;
+            lblSteamInfo.Visible = showSteamConfig;
+
+            // Help tab text
+            txtHelpBody.Text = Strings.HelpBody(lang).Replace("\n", Environment.NewLine);
+
+            // Bottom bar texts
+            btnRecommendedSetup.Text = Strings.MoveToProgramsBtn(lang);
+
+            // Tray texts
             trayShowItem.Text = Strings.TrayShow(lang);
             trayF6Item.Text = Strings.TrayF6(lang);
             trayF7F8Item.Text = Strings.TrayF7F8(lang);
@@ -511,42 +696,92 @@ namespace Distancer_
 
             Color formBg = dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(243, 244, 248);
             Color formFg = dark ? Color.White : Color.FromArgb(28, 28, 34);
+            Color dimmed = dark ? Color.Gray : Color.FromArgb(125, 128, 138);
             Color boxBg = dark ? Color.FromArgb(38, 38, 38) : Color.White;
             Color btnBg = dark ? Color.FromArgb(43, 43, 43) : Color.FromArgb(230, 232, 238);
             Color btnBorder = dark ? Color.FromArgb(72, 72, 72) : Color.FromArgb(175, 180, 190);
+            Color accentGreen = dark ? Color.LightGreen : Color.FromArgb(46, 160, 67);
+            Color accentBlue = dark ? Color.FromArgb(56, 189, 248) : Color.FromArgb(0, 120, 215);
+            Color accentOrange = dark ? Color.FromArgb(251, 146, 60) : Color.FromArgb(234, 88, 12);
 
             BackColor = formBg;
             ForeColor = formFg;
+            pnlMain.BackColor = formBg;
+            pnlSettings.BackColor = formBg;
+            pnlHelp.BackColor = formBg;
 
             txtF7.BackColor = boxBg;
             txtF8.BackColor = boxBg;
             txtDistance.BackColor = boxBg;
 
-            btnHelp.DarkMode = dark;
-            btnHelp.BackColor = btnBg;
-            btnHelp.ForeColor = formFg;
-            btnHelp.FlatAppearance.BorderColor = btnBorder;
+            txtHelpBody.BackColor = boxBg;
+            txtHelpBody.ForeColor = formFg;
 
-            btnSettings.DarkMode = dark;
-            btnSettings.BackColor = btnBg;
-            btnSettings.ForeColor = formFg;
-            btnSettings.FlatAppearance.BorderColor = btnBorder;
-            btnSettings.Text = string.Empty;
-            btnSettings.ImageAlign = ContentAlignment.MiddleCenter;
-            Image? oldGear = btnSettings.Image;
-            btnSettings.Image = CreateGearIcon(formFg, Math.Max(16, (int)Math.Round(btnSettings.Height * 0.55)));
-            oldGear?.Dispose();
+            lblHideWhenStart.ForeColor = formFg;
+            lblMinimizeToTray.ForeColor = formFg;
+            lblAutoUpdate.ForeColor = formFg;
+            lblTheme.ForeColor = formFg;
+            lblLanguage.ForeColor = formFg;
+            lblSteamInfo.ForeColor = steamCopied
+                ? (dark ? Color.FromArgb(155, 215, 155) : Color.FromArgb(30, 125, 55))
+                : dimmed;
+
+            ApplyToggleStyle(btnHideWhenStart, settings.HideWhenStart, lang, dark, btnBg, formFg, dimmed, accentGreen);
+            ApplyToggleStyle(btnMinimizeToTray, settings.MinimizeToTray, lang, dark, btnBg, formFg, dimmed, accentGreen);
+            ApplyToggleStyle(btnAutoUpdate, settings.AutoUpdate, lang, dark, btnBg, formFg, dimmed, accentGreen, accentOrange);
+
+            ApplySegmentStyle(btnThemeDark, dark, dark, btnBg, formFg, dimmed, btnBorder, accentGreen);
+            ApplySegmentStyle(btnThemeLight, !dark, dark, btnBg, formFg, dimmed, btnBorder, accentGreen);
+
+            ApplySegmentStyle(btnLangEn, lang == AppLanguage.En, dark, btnBg, formFg, dimmed, btnBorder, accentBlue);
+            ApplySegmentStyle(btnLangTr, lang == AppLanguage.Tr, dark, btnBg, formFg, dimmed, btnBorder, accentBlue);
+            ApplySegmentStyle(btnLangDe, lang == AppLanguage.De, dark, btnBg, formFg, dimmed, btnBorder, accentBlue);
+
+            btnCopySteam.DarkMode = dark;
+            btnCopySteam.BackColor = btnBg;
+            btnCopySteam.ForeColor = formFg;
+            btnCopySteam.FlatAppearance.BorderColor = btnBorder;
+            mainToolTip.SetToolTip(btnCopySteam, Strings.CopyOpenSteamTooltip(lang));
+
+            btnOpenFolder.DarkMode = dark;
+            btnOpenFolder.BackColor = btnBg;
+            btnOpenFolder.ForeColor = formFg;
+            btnOpenFolder.FlatAppearance.BorderColor = btnBorder;
+            Image? oldFolder = btnOpenFolder.Image;
+            btnOpenFolder.Image = CreateFolderIcon(formFg, Math.Max(16, (int)Math.Round(btnOpenFolder.Height * 0.54)));
+            oldFolder?.Dispose();
+            mainToolTip.SetToolTip(btnOpenFolder, Strings.OpenFolderTooltip(lang));
 
             btnSteam.DarkMode = dark;
             btnSteam.BackColor = btnBg;
             btnSteam.ForeColor = formFg;
             btnSteam.FlatAppearance.BorderColor = btnBorder;
-            btnSteam.Text = string.Empty;
-            btnSteam.ImageAlign = ContentAlignment.MiddleCenter;
+#if DEBUG
+            Image? oldSteam = btnSteam.Image;
+            btnSteam.Image = null;
+            oldSteam?.Dispose();
+            btnSteam.Text = debugPreviewState.ToString();
+            string debugTip = debugPreviewState switch
+            {
+                1 => "Debug 1: Programs dışı + Steam ayarsız",
+                2 => "Debug 2: Programs dışı + Steam ayarlı",
+                3 => "Debug 3: Programs içinde + Steam ayarlı",
+                _ => "Debug 4: Programs içinde + Steam ayarsız"
+            };
+            mainToolTip.SetToolTip(btnSteam, debugTip);
+#else
             Image? oldSteam = btnSteam.Image;
             btnSteam.Image = CreateSteamIcon(formFg, Math.Max(16, (int)Math.Round(btnSteam.Height * 0.56)));
             oldSteam?.Dispose();
             mainToolTip.SetToolTip(btnSteam, Strings.OpenInSteamTooltip(lang));
+#endif
+
+            btnRecommendedSetup.DarkMode = dark;
+            btnRecommendedSetup.BackColor = btnBg;
+            btnRecommendedSetup.ForeColor = formFg;
+            btnRecommendedSetup.Activated = true;
+            btnRecommendedSetup.BorderColor = accentBlue;
+            btnRecommendedSetup.FlatAppearance.BorderColor = accentBlue;
 
             rButton1.DarkMode = dark;
             rButton1.BackColor = btnBg;
@@ -557,6 +792,8 @@ namespace Distancer_
             trayMenu.BackColor = dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(248, 249, 252);
             trayMenu.ForeColor = formFg;
 
+            ApplyTabStyles();
+            UpdateBottomBarLayout();
             UpdateTitleBarTheme();
             UpdateDistancerStatus();
             UpdateAutoClickerStatus();
@@ -1153,59 +1390,87 @@ namespace Distancer_
             f8StatusTimer?.Dispose();
             wardogsUiTimer?.Stop();
             wardogsUiTimer?.Dispose();
+            steamPollTimer?.Stop();
+            steamPollTimer?.Dispose();
             mainToolTip.Dispose();
 
             trayIcon.Visible = false;
             trayIcon.Dispose();
             trayMenu.Dispose();
 
-            btnSettings.Image?.Dispose();
-            btnSettings.Image = null;
+            btnOpenFolder.Image?.Dispose();
+            btnOpenFolder.Image = null;
             btnSteam.Image?.Dispose();
             btnSteam.Image = null;
 
             base.OnFormClosed(e);
         }
 
-        private static Bitmap CreateGearIcon(Color color, int size)
+        private static void ApplyToggleStyle(
+            Elegant.RButton button,
+            bool isOn,
+            AppLanguage lang,
+            bool dark,
+            Color btnBg,
+            Color activeFg,
+            Color dimmed,
+            Color accentGreen,
+            Color? offBorder = null)
+        {
+            button.DarkMode = dark;
+            button.BackColor = btnBg;
+            button.Activated = isOn || offBorder.HasValue;
+            button.Text = isOn ? Strings.BtnActive(lang) : Strings.BtnInactive(lang);
+            button.ForeColor = isOn ? activeFg : (offBorder ?? dimmed);
+            button.BorderColor = isOn ? accentGreen : (offBorder ?? dimmed);
+            button.FlatAppearance.BorderColor = offBorder ?? dimmed;
+        }
+
+        private static void ApplySegmentStyle(
+            Elegant.RButton button,
+            bool selected,
+            bool dark,
+            Color btnBg,
+            Color activeFg,
+            Color dimmed,
+            Color restBorder,
+            Color accentColor)
+        {
+            button.DarkMode = dark;
+            button.BackColor = btnBg;
+            button.Activated = selected;
+            button.ForeColor = selected ? activeFg : dimmed;
+            button.BorderColor = selected ? accentColor : restBorder;
+            button.FlatAppearance.BorderColor = restBorder;
+        }
+
+        private static Bitmap CreateFolderIcon(Color strokeColor, int size)
         {
             var bmp = new Bitmap(size, size);
             using Graphics g = Graphics.FromImage(bmp);
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             g.Clear(Color.Transparent);
 
-            float cx = size / 2f;
-            float cy = size / 2f;
-            float stroke = Math.Max(1.35f, size / 13f);
-            float outerR = size * 0.43f;
-            float innerR = size * 0.30f;
-            float holeR = size * 0.14f;
-            const int teeth = 8;
-
-            var points = new System.Collections.Generic.List<PointF>(teeth * 4);
-            double step = Math.PI * 2.0 / teeth;
-
-            for (int i = 0; i < teeth; i++)
+            float scale = size / 16f;
+            using var pen = new Pen(strokeColor, Math.Max(1.3f, 1.5f * scale))
             {
-                double baseAngle = i * step - Math.PI / 2.0;
-                double a1 = baseAngle - step * 0.24;
-                double a2 = baseAngle - step * 0.14;
-                double a3 = baseAngle + step * 0.14;
-                double a4 = baseAngle + step * 0.24;
-
-                points.Add(new PointF(cx + (float)(innerR * Math.Cos(a1)), cy + (float)(innerR * Math.Sin(a1))));
-                points.Add(new PointF(cx + (float)(outerR * Math.Cos(a2)), cy + (float)(outerR * Math.Sin(a2))));
-                points.Add(new PointF(cx + (float)(outerR * Math.Cos(a3)), cy + (float)(outerR * Math.Sin(a3))));
-                points.Add(new PointF(cx + (float)(innerR * Math.Cos(a4)), cy + (float)(innerR * Math.Sin(a4))));
-            }
-
-            using var pen = new Pen(color, stroke)
-            {
-                LineJoin = System.Drawing.Drawing2D.LineJoin.Round
+                LineJoin = System.Drawing.Drawing2D.LineJoin.Round,
+                StartCap = System.Drawing.Drawing2D.LineCap.Round,
+                EndCap = System.Drawing.Drawing2D.LineCap.Round
             };
-            g.DrawPolygon(pen, points.ToArray());
-            g.DrawEllipse(pen, cx - holeR, cy - holeR, holeR * 2f, holeR * 2f);
 
+            PointF[] folderOutline =
+            {
+                new PointF(1.8f * scale, 4.0f * scale),
+                new PointF(1.8f * scale, 12.6f * scale),
+                new PointF(14.2f * scale, 12.6f * scale),
+                new PointF(14.2f * scale, 5.4f * scale),
+                new PointF(7.6f * scale, 5.4f * scale),
+                new PointF(6.3f * scale, 3.6f * scale),
+                new PointF(2.4f * scale, 3.6f * scale),
+                new PointF(1.8f * scale, 4.0f * scale)
+            };
+            g.DrawPolygon(pen, folderOutline);
             return bmp;
         }
 

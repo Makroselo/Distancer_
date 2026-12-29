@@ -128,9 +128,12 @@ namespace Distancer_
             completed = true;
             pollTimer.Stop();
 
+            SteamHelper.BringFormToFront(this);
+
             settings.HideWhenStart = true;
             settings.MinimizeToTray = true;
             settings.AutoUpdate = true;
+            settings.SteamLaunchConfigured = true;
             settings.Save();
             onChanged();
 

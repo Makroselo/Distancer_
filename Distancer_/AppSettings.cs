@@ -23,6 +23,7 @@ namespace Distancer_
         public bool MinimizeToTray { get; set; } = false;
         public bool AutoUpdate { get; set; } = true;
         public bool InstallPromptShown { get; set; } = false;
+        public bool SteamLaunchConfigured { get; set; } = false;
         public bool DarkTheme { get; set; } = true;
         public AppLanguage Language { get; set; } = DetectSystemLanguage();
 
@@ -56,6 +57,9 @@ namespace Distancer_
                 if (key.GetValue("InstallPromptShown") is int ip)
                     settings.InstallPromptShown = ip == 1;
 
+                if (key.GetValue("SteamLaunchConfigured") is int slc)
+                    settings.SteamLaunchConfigured = slc == 1;
+
                 if (key.GetValue("DarkTheme") is int dt)
                     settings.DarkTheme = dt == 1;
 
@@ -85,6 +89,7 @@ namespace Distancer_
                 key.SetValue("MinimizeToTray", MinimizeToTray ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("AutoUpdate", AutoUpdate ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("InstallPromptShown", InstallPromptShown ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("SteamLaunchConfigured", SteamLaunchConfigured ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("DarkTheme", DarkTheme ? 1 : 0, RegistryValueKind.DWord);
                 key.SetValue("Language", LanguageToCode(Language), RegistryValueKind.String);
             }
@@ -139,10 +144,10 @@ namespace Distancer_
         public static string F8Title(AppLanguage l) => Pick(l, "F8 - Target Coordinates", "F8 - Hedef Koordinatı", "F8 - Ziel-Koordinaten");
         public static string DistanceTitle(AppLanguage l) => Pick(l, "Calculated Distance", "Hesaplanan Mesafe", "Berechnete Distanz");
 
-        public static string BtnActive(AppLanguage l) => Pick(l, "● Active", "● Aktif", "● Aktiv");
-        public static string BtnInactive(AppLanguage l) => Pick(l, "● Inactive", "● Pasif", "● Inaktiv");
-        public static string BtnStandby(AppLanguage l) => Pick(l, "● Standby", "● Beklemede", "● Bereit");
-        public static string BtnDisabled(AppLanguage l) => Pick(l, "● Disabled", "● Devre Dışı", "● Deaktiviert");
+        public static string BtnActive(AppLanguage l) => Pick(l, "Active", "Aktif", "Aktiv");
+        public static string BtnInactive(AppLanguage l) => Pick(l, "Inactive", "Pasif", "Inaktiv");
+        public static string BtnStandby(AppLanguage l) => Pick(l, "Standby", "Beklemede", "Bereit");
+        public static string BtnDisabled(AppLanguage l) => Pick(l, "Disabled", "Devre Dışı", "Deaktiviert");
 
         public static string StatusWaiting(AppLanguage l) => Pick(l, "Waiting", "Bekleniyor", "Wartet");
         public static string StatusDisabled(AppLanguage l) => Pick(l, "Disabled", "Devre Dışı", "Deaktiviert");
@@ -166,13 +171,23 @@ namespace Distancer_
         public static string TrayF7F8(AppLanguage l) => "F7/F8 Distancer";
         public static string TrayClose(AppLanguage l) => Pick(l, "Close", "Kapat", "Beenden");
 
+        public static string TabMain(AppLanguage l) => Pick(l, "Lobby", "Lobi", "Lobby");
+        public static string TabSettings(AppLanguage l) => Pick(l, "Settings", "Ayarlar", "Optionen");
+        public static string TabHelp(AppLanguage l) => Pick(l, "Help", "Yardım", "Hilfe");
         public static string SettingsTitle(AppLanguage l) => Pick(l, "Settings", "Ayarlar", "Einstellungen");
         public static string RunWithWardogs(AppLanguage l) => Pick(l, "Run with Wardogs", "Wardogs ile çalıştır", "Mit Wardogs starten");
-        public static string CopyOpenSteam(AppLanguage l) => Pick(l, "Copy & Open Steam", "Kopyala ve Steam'i Aç", "Kopieren & Steam öffnen");
+        public static string CopyOpenSteam(AppLanguage l) => Pick(l,
+            "Auto-launch with Wardogs (Steam)",
+            "Wardogs ile otomatik başlat (Steam)",
+            "Mit Wardogs starten (Steam)");
+        public static string CopyOpenSteamTooltip(AppLanguage l) => Pick(l,
+            "Distancer+ launches automatically with Wardogs and closes when the game exits.",
+            "Wardogs açıldığında Distancer+ otomatik başlar, oyun kapanınca kapanır.",
+            "Distancer+ startet automatisch mit Wardogs und schließt sich beim Beenden des Spiels.");
         public static string SteamHint(AppLanguage l) => Pick(l,
-            "Paste into: Properties → General → Launch Options",
-            "Yapıştırılacak yer: Özellikler → Genel → Başlatma Seçenekleri",
-            "Einfügen unter: Eigenschaften → Allgemein → Startoptionen");
+            "Copies launch command → Paste into the opened tab",
+            "Komutu kopyalar → Açılan sekmeye yapıştır",
+            "Kopiert Startbefehl → Im geöffneten Tab einfügen");
         public static string SteamCopiedFound(AppLanguage l) => Pick(l,
             "Copied! Paste into: General → Launch Options (at the bottom)",
             "Kopyalandı! Yapıştır: Genel → Başlatma Seçenekleri (en altta)",
@@ -322,5 +337,14 @@ namespace Distancer_
             "Cancel",
             "İptal",
             "Abbrechen");
+
+        public static string SteamAutoLaunchCancelledTitle(AppLanguage l) => Pick(l,
+            "Auto-Launch Cancelled",
+            "Otomatik Başlatma İptal Edildi",
+            "Autostart abgebrochen");
+        public static string SteamAutoLaunchCancelledMessage(AppLanguage l) => Pick(l,
+            "The command in Steam Wardogs launch options was changed or removed.\nAutomatic launch with the game has been cancelled.",
+            "Steam Wardogs başlatma seçeneklerindeki komut değiştirilmiş veya silinmiş.\nOyunla otomatik başlatma iptal edildi.",
+            "Der Befehl in den Steam-Startoptionen für Wardogs wurde geändert oder entfernt.\nDer automatische Start mit dem Spiel wurde abgebrochen.");
     }
 }
