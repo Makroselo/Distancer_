@@ -336,11 +336,11 @@
             this.btnPsstCps.BorderRadius = 5;
             this.btnPsstCps.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnPsstCps.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnPsstCps.Font = new System.Drawing.Font("Segoe UI", 7.5F, System.Drawing.FontStyle.Italic);
-            this.btnPsstCps.Location = new System.Drawing.Point(277, 4);
+            this.btnPsstCps.Font = new System.Drawing.Font("Segoe UI", 7.5F, System.Drawing.FontStyle.Bold);
+            this.btnPsstCps.Location = new System.Drawing.Point(259, 4);
             this.btnPsstCps.Name = "btnPsstCps";
-            this.btnPsstCps.Size = new System.Drawing.Size(54, 24);
-            this.btnPsstCps.Text = "psst";
+            this.btnPsstCps.Size = new System.Drawing.Size(72, 24);
+            this.btnPsstCps.Text = "More?";
             this.btnPsstCps.UseMnemonic = false;
             this.btnPsstCps.UseVisualStyleBackColor = false;
             this.btnPsstCps.Visible = false;

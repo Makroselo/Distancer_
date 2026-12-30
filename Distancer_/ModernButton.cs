@@ -458,7 +458,7 @@ namespace Elegant
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            Color bg = Parent?.BackColor ?? (_darkMode ? Color.FromArgb(28, 28, 28) : Color.FromArgb(243, 244, 248));
+            Color bg = Parent?.BackColor ?? (_darkMode ? Color.FromArgb(28, 28, 28) : Color.FromArgb(218, 221, 227));
             using (var bgBrush = new SolidBrush(bg))
                 g.FillRectangle(bgBrush, ClientRectangle);
 

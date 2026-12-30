@@ -25,6 +25,54 @@ namespace Distancer_
         private readonly Random glitchRng = new Random();
         private bool appliedVoidTheme = false;
 
+        private readonly struct ThemePalette
+        {
+            public readonly Color FormBg;
+            public readonly Color FormFg;
+            public readonly Color Dimmed;
+            public readonly Color BoxBg;
+            public readonly Color BtnBg;
+            public readonly Color BtnBorder;
+            public readonly Color AccentGreen;
+            public readonly Color AccentBlue;
+            public readonly Color AccentOrange;
+            public readonly Color AccentRed;
+            public readonly Color DwmCaption;
+            public readonly Color DwmBorder;
+            public readonly bool UseDarkTitleBar;
+            public readonly bool UseDefaultDwm;
+
+            public ThemePalette(
+                Color formBg, Color formFg, Color dimmed, Color boxBg,
+                Color btnBg, Color btnBorder,
+                Color accentGreen, Color accentBlue, Color accentOrange, Color accentRed,
+                Color dwmCaption, Color dwmBorder, bool useDarkTitleBar, bool useDefaultDwm)
+            {
+                FormBg = formBg;
+                FormFg = formFg;
+                Dimmed = dimmed;
+                BoxBg = boxBg;
+                BtnBg = btnBg;
+                BtnBorder = btnBorder;
+                AccentGreen = accentGreen;
+                AccentBlue = accentBlue;
+                AccentOrange = accentOrange;
+                AccentRed = accentRed;
+                DwmCaption = dwmCaption;
+                DwmBorder = dwmBorder;
+                UseDarkTitleBar = useDarkTitleBar;
+                UseDefaultDwm = useDefaultDwm;
+            }
+        }
+
+        private bool paletteInitialized = false;
+        private ThemePalette currentPalette;
+        private ThemePalette animStartPalette;
+        private ThemePalette animTargetPalette;
+        private System.Windows.Forms.Timer? themeAnimTimer;
+        private long themeAnimStartTicks;
+        private int themeAnimDurationMs = 280;
+
         // Global Hotkeys & Clipboard
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool RegisterHotKey(
@@ -116,6 +164,19 @@ namespace Distancer_
         private int baseRButton2Left;
         private int baseRButton2Top;
         private int lobbyGlitchTick = 0;
+        private int voidCorruptTick = 0;
+        private bool hasCorruptedUi = false;
+        private int lastHelpCorruptCps = -1;
+        private AppLanguage lastHelpCorruptLang = AppLanguage.En;
+        private readonly System.Text.StringBuilder glitchSb = new System.Text.StringBuilder(1024);
+        private static readonly char[] HelpZalgoUp =
+        {
+            '\u030d','\u0304','\u0305','\u0306','\u0307','\u0308','\u030a','\u0303','\u0302','\u030c'
+        };
+        private static readonly char[] HelpZalgoDown =
+        {
+            '\u0316','\u0317','\u0318','\u0319','\u0323','\u0324','\u0325','\u0326','\u0329','\u032d'
+        };
         private ZalgoVoidButtonForm? voidButtonForm;
         private JumpscareOverlayControl? jumpscareOverlay;
         private System.Windows.Forms.Timer? jumpscareTimer;
@@ -149,7 +210,7 @@ namespace Distancer_
         private readonly int expandedBottomBarY;
         private readonly int compactBottomBarY;
 #if DEBUG
-        private int debugPreviewState = 1; // 1: !Programs & !Steam, 2: !Programs & Steam, 3: Programs & Steam, 4: Programs & !Steam
+        private int debugPreviewState = 3; // 1: !Programs & !Steam, 2: !Programs & Steam, 3: Programs & Steam, 4: Programs & !Steam
 #endif
         private bool steamCopied = false;
         private System.Windows.Forms.Timer? steamPollTimer;
@@ -293,13 +354,178 @@ namespace Distancer_
             UpdateTitleBarTheme();
         }
 
+        private bool IsVoidActive() => currentAutoClickerCps > 80 && cpsPsstMode;
+
+        private static int ToColorRef(Color c) => c.R | (c.G << 8) | (c.B << 16);
+
+        private static Color LerpColor(Color a, Color b, double t)
+        {
+            int r = (int)Math.Round(a.R + (b.R - a.R) * t);
+            int g = (int)Math.Round(a.G + (b.G - a.G) * t);
+            int bl = (int)Math.Round(a.B + (b.B - a.B) * t);
+            return Color.FromArgb(
+                Math.Max(0, Math.Min(255, r)),
+                Math.Max(0, Math.Min(255, g)),
+                Math.Max(0, Math.Min(255, bl)));
+        }
+
+        private static ThemePalette GetTargetPalette(bool dark, bool isVoid)
+        {
+            if (dark)
+            {
+                return isVoid
+                    ? new ThemePalette(
+                        formBg: Color.FromArgb(20, 14, 18),
+                        formFg: Color.White,
+                        dimmed: Color.FromArgb(135, 118, 122),
+                        boxBg: Color.FromArgb(30, 22, 26),
+                        btnBg: Color.FromArgb(36, 26, 30),
+                        btnBorder: Color.FromArgb(78, 46, 52),
+                        accentGreen: Color.LightGreen,
+                        accentBlue: Color.FromArgb(56, 189, 248),
+                        accentOrange: Color.FromArgb(251, 146, 60),
+                        accentRed: Color.FromArgb(239, 68, 68),
+                        dwmCaption: Color.FromArgb(34, 13, 16),
+                        dwmBorder: Color.FromArgb(160, 38, 38),
+                        useDarkTitleBar: true,
+                        useDefaultDwm: false)
+                    : new ThemePalette(
+                        formBg: Color.FromArgb(28, 28, 28),
+                        formFg: Color.White,
+                        dimmed: Color.Gray,
+                        boxBg: Color.FromArgb(38, 38, 38),
+                        btnBg: Color.FromArgb(43, 43, 43),
+                        btnBorder: Color.FromArgb(72, 72, 72),
+                        accentGreen: Color.LightGreen,
+                        accentBlue: Color.FromArgb(56, 189, 248),
+                        accentOrange: Color.FromArgb(251, 146, 60),
+                        accentRed: Color.FromArgb(239, 68, 68),
+                        dwmCaption: Color.FromArgb(32, 32, 32),
+                        dwmBorder: Color.FromArgb(60, 60, 60),
+                        useDarkTitleBar: true,
+                        useDefaultDwm: true);
+            }
+
+            // Soft, eye-friendly muted light theme (no harsh pure white)
+            return isVoid
+                ? new ThemePalette(
+                    formBg: Color.FromArgb(198, 182, 186),
+                    formFg: Color.FromArgb(32, 28, 32),
+                    dimmed: Color.FromArgb(100, 86, 92),
+                    boxBg: Color.FromArgb(210, 196, 200),
+                    btnBg: Color.FromArgb(186, 170, 175),
+                    btnBorder: Color.FromArgb(152, 120, 126),
+                    accentGreen: Color.FromArgb(34, 139, 58),
+                    accentBlue: Color.FromArgb(14, 116, 196),
+                    accentOrange: Color.FromArgb(212, 92, 14),
+                    accentRed: Color.FromArgb(205, 42, 42),
+                    dwmCaption: Color.FromArgb(54, 18, 22),
+                    dwmBorder: Color.FromArgb(165, 36, 36),
+                    useDarkTitleBar: true,
+                    useDefaultDwm: false)
+                : new ThemePalette(
+                    formBg: Color.FromArgb(218, 221, 227),
+                    formFg: Color.FromArgb(32, 35, 42),
+                    dimmed: Color.FromArgb(95, 100, 112),
+                    boxBg: Color.FromArgb(228, 231, 236),
+                    btnBg: Color.FromArgb(204, 208, 216),
+                    btnBorder: Color.FromArgb(156, 162, 174),
+                    accentGreen: Color.FromArgb(34, 139, 58),
+                    accentBlue: Color.FromArgb(14, 116, 196),
+                    accentOrange: Color.FromArgb(212, 92, 14),
+                    accentRed: Color.FromArgb(205, 42, 42),
+                    dwmCaption: Color.FromArgb(218, 221, 227),
+                    dwmBorder: Color.FromArgb(168, 174, 186),
+                    useDarkTitleBar: false,
+                    useDefaultDwm: false);
+        }
+
+        private static ThemePalette LerpPalette(ThemePalette a, ThemePalette b, double t)
+        {
+            return new ThemePalette(
+                formBg: LerpColor(a.FormBg, b.FormBg, t),
+                formFg: LerpColor(a.FormFg, b.FormFg, t),
+                dimmed: LerpColor(a.Dimmed, b.Dimmed, t),
+                boxBg: LerpColor(a.BoxBg, b.BoxBg, t),
+                btnBg: LerpColor(a.BtnBg, b.BtnBg, t),
+                btnBorder: LerpColor(a.BtnBorder, b.BtnBorder, t),
+                accentGreen: LerpColor(a.AccentGreen, b.AccentGreen, t),
+                accentBlue: LerpColor(a.AccentBlue, b.AccentBlue, t),
+                accentOrange: LerpColor(a.AccentOrange, b.AccentOrange, t),
+                accentRed: LerpColor(a.AccentRed, b.AccentRed, t),
+                dwmCaption: LerpColor(a.DwmCaption, b.DwmCaption, t),
+                dwmBorder: LerpColor(a.DwmBorder, b.DwmBorder, t),
+                useDarkTitleBar: t >= 0.5 ? b.UseDarkTitleBar : a.UseDarkTitleBar,
+                useDefaultDwm: false);
+        }
+
+        private void StartPaletteTransition(ThemePalette target, int durationMs)
+        {
+            if (!paletteInitialized || durationMs <= 0 || !IsHandleCreated || !Visible)
+            {
+                themeAnimTimer?.Stop();
+                currentPalette = target;
+                animTargetPalette = target;
+                paletteInitialized = true;
+                ApplyVisualPalette(currentPalette, isFinalFrame: true);
+                return;
+            }
+
+            animStartPalette = currentPalette;
+            animTargetPalette = target;
+            themeAnimDurationMs = Math.Max(60, durationMs);
+            themeAnimStartTicks = Stopwatch.GetTimestamp();
+
+            if (themeAnimTimer == null)
+            {
+                themeAnimTimer = new System.Windows.Forms.Timer { Interval = 15 };
+                themeAnimTimer.Tick += (s, e) =>
+                {
+                    if (IsDisposed)
+                    {
+                        themeAnimTimer?.Stop();
+                        return;
+                    }
+
+                    double elapsedMs = (Stopwatch.GetTimestamp() - themeAnimStartTicks) * 1000.0 / Stopwatch.Frequency;
+                    double t = Math.Max(0.0, Math.Min(1.0, elapsedMs / themeAnimDurationMs));
+                    double eased = 1.0 - Math.Pow(1.0 - t, 3.0);
+
+                    if (t >= 1.0)
+                    {
+                        themeAnimTimer?.Stop();
+                        currentPalette = animTargetPalette;
+                        ApplyVisualPalette(currentPalette, isFinalFrame: true);
+                    }
+                    else
+                    {
+                        currentPalette = LerpPalette(animStartPalette, animTargetPalette, eased);
+                        ApplyVisualPalette(currentPalette, isFinalFrame: false);
+                    }
+                };
+            }
+
+            if (!themeAnimTimer.Enabled)
+                themeAnimTimer.Start();
+        }
+
         private void UpdateTitleBarTheme()
         {
             if (!IsHandleCreated)
                 return;
 
-            bool isVoid = currentAutoClickerCps > 80 && cpsPsstMode;
-            int useDarkMode = (settings.DarkTheme || isVoid) ? 1 : 0;
+            ThemePalette p = paletteInitialized
+                ? currentPalette
+                : GetTargetPalette(settings.DarkTheme, IsVoidActive());
+            ApplyDwmFromPalette(p, isFinalFrame: themeAnimTimer == null || !themeAnimTimer.Enabled);
+        }
+
+        private void ApplyDwmFromPalette(ThemePalette p, bool isFinalFrame)
+        {
+            if (!IsHandleCreated)
+                return;
+
+            int useDarkMode = p.UseDarkTitleBar ? 1 : 0;
             DwmSetWindowAttribute(
                 Handle,
                 DWMWA_USE_IMMERSIVE_DARK_MODE,
@@ -307,8 +533,8 @@ namespace Distancer_
                 sizeof(int));
 
             // Win11 caption/border color (ignored gracefully on Win10)
-            int captionColor = isVoid ? 0x00100D22 : DWMWA_COLOR_DEFAULT;
-            int borderColor = isVoid ? 0x002626A0 : DWMWA_COLOR_DEFAULT;
+            int captionColor = (isFinalFrame && p.UseDefaultDwm) ? DWMWA_COLOR_DEFAULT : ToColorRef(p.DwmCaption);
+            int borderColor = (isFinalFrame && p.UseDefaultDwm) ? DWMWA_COLOR_DEFAULT : ToColorRef(p.DwmBorder);
             DwmSetWindowAttribute(Handle, DWMWA_CAPTION_COLOR, ref captionColor, sizeof(int));
             DwmSetWindowAttribute(Handle, DWMWA_BORDER_COLOR, ref borderColor, sizeof(int));
         }
@@ -529,6 +755,7 @@ namespace Distancer_
                 CollapseOverdriveIfNotNeeded();
             ApplyTabStyles();
             UpdateBottomBarLayout();
+            UpdateHelpTextForCorruption(force: true);
             UpdateCpsPulseState();
             UpdateVoidButtonState();
         }
@@ -653,10 +880,10 @@ namespace Distancer_
             bool isWarn = cps > 30 && !isDanger;
             bool isVoid = cpsPsstMode && cps > 80;
 
-            Color formFg = dark ? Color.White : Color.FromArgb(28, 28, 34);
-            Color btnBg = dark ? Color.FromArgb(43, 43, 43) : Color.FromArgb(230, 232, 238);
-            Color accentOrange = dark ? Color.FromArgb(251, 146, 60) : Color.FromArgb(234, 88, 12);
-            Color accentRed = dark ? Color.FromArgb(239, 68, 68) : Color.FromArgb(220, 38, 38);
+            Color formFg = paletteInitialized ? currentPalette.FormFg : (dark ? Color.White : Color.FromArgb(32, 35, 42));
+            Color btnBg = paletteInitialized ? currentPalette.BtnBg : (dark ? Color.FromArgb(43, 43, 43) : Color.FromArgb(204, 208, 216));
+            Color accentOrange = paletteInitialized ? currentPalette.AccentOrange : (dark ? Color.FromArgb(251, 146, 60) : Color.FromArgb(212, 92, 14));
+            Color accentRed = paletteInitialized ? currentPalette.AccentRed : (dark ? Color.FromArgb(239, 68, 68) : Color.FromArgb(205, 42, 42));
 
             if (!isVoid)
                 lblCps.Text = cpsOverdrive ? "AutoClicker [OVERDRIVE]" : "AutoClicker";
@@ -682,20 +909,20 @@ namespace Distancer_
             btnMoreCps.FlatAppearance.BorderColor = cpsOverdrive ? accentRed : Color.FromArgb(140, accentRed);
             btnMoreCps.ForeColor = cpsOverdrive
                 ? accentRed
-                : (dark ? Color.FromArgb(225, 135, 135) : Color.FromArgb(180, 45, 45));
+                : (dark ? Color.FromArgb(225, 135, 135) : Color.FromArgb(170, 42, 42));
 
             btnPsstCps.Visible = cpsPsstMode || (cpsOverdrive && cps >= 80);
             btnPsstCps.DarkMode = dark;
             btnPsstCps.BackColor = btnBg;
-            btnPsstCps.Text = cpsPsstMode ? Strings.CpsPsstOn(lang) : Strings.CpsPsstOff(lang);
+            btnPsstCps.Text = cpsPsstMode ? Strings.CpsMoreOn(lang) : Strings.CpsMoreOff(lang);
             btnPsstCps.Activated = cpsPsstMode;
-            btnPsstCps.BorderColor = dark ? Color.FromArgb(130, 35, 35) : Color.FromArgb(160, 40, 40);
+            btnPsstCps.BorderColor = accentRed;
             btnPsstCps.FlatAppearance.BorderColor = cpsPsstMode
                 ? accentRed
-                : (dark ? Color.FromArgb(80, 80, 88) : Color.FromArgb(150, 154, 165));
+                : Color.FromArgb(140, accentRed);
             btnPsstCps.ForeColor = cpsPsstMode
                 ? accentRed
-                : (dark ? Color.FromArgb(150, 150, 158) : Color.FromArgb(95, 98, 108));
+                : (dark ? Color.FromArgb(225, 135, 135) : Color.FromArgb(170, 42, 42));
 
             string tip = isDanger
                 ? Strings.CpsDangerTooltip(lang)
@@ -708,17 +935,10 @@ namespace Distancer_
             if (appliedVoidTheme != isVoid)
             {
                 appliedVoidTheme = isVoid;
-                Color bg = dark
-                    ? (isVoid ? Color.FromArgb(20, 18, 22) : Color.FromArgb(28, 28, 28))
-                    : (isVoid ? Color.FromArgb(232, 224, 226) : Color.FromArgb(243, 244, 248));
-                BackColor = bg;
-                pnlMain.BackColor = bg;
-                pnlSettings.BackColor = bg;
-                pnlHelp.BackColor = bg;
-                sliderCps.Invalidate();
-                UpdateTitleBarTheme();
+                StartPaletteTransition(GetTargetPalette(dark, isVoid), durationMs: 750);
             }
 
+            UpdateHelpTextForCorruption();
             UpdateCpsPulseState();
             UpdateVoidButtonState();
         }
@@ -745,9 +965,23 @@ namespace Distancer_
                 voidButtonForm.VoidClicked += TriggerNoJumpscare;
             }
 
-            PositionVoidButton();
+            Rectangle bounds = GetVoidButtonScreenBounds();
             if (!voidButtonForm.Visible)
-                voidButtonForm.ShowWithFade(this);
+                voidButtonForm.ShowWithFade(this, bounds);
+            else
+                voidButtonForm.SetBounds(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        }
+
+        private Rectangle GetVoidButtonScreenBounds()
+        {
+            int top = btnHideWhenStart.Top;
+            int height = Math.Max(48, btnAutoUpdate.Bottom - top);
+            int right = btnHideWhenStart.Left - 4;
+            int width = (int)Math.Round(height * 1.18);
+            int left = Math.Max(pnlSettings.Left + 8, right - width);
+
+            Point screenPos = pnlSettings.PointToScreen(new Point(left, top));
+            return new Rectangle(screenPos.X, screenPos.Y, width, height);
         }
 
         private void PositionVoidButton()
@@ -755,10 +989,8 @@ namespace Distancer_
             if (voidButtonForm == null || voidButtonForm.IsDisposed || !IsHandleCreated)
                 return;
 
-            Point clientCenter = PointToScreen(new Point(ClientSize.Width / 2, ClientSize.Height / 2));
-            voidButtonForm.Location = new Point(
-                clientCenter.X - voidButtonForm.Width / 2,
-                clientCenter.Y - voidButtonForm.Height / 2);
+            Rectangle bounds = GetVoidButtonScreenBounds();
+            voidButtonForm.SetBounds(bounds.X, bounds.Y, bounds.Width, bounds.Height);
         }
 
         private void HideVoidButton()
@@ -829,12 +1061,319 @@ namespace Distancer_
             jumpscareTimer.Start();
         }
 
+        private double GetVoidCorruption()
+        {
+            if (!cpsPsstMode || currentAutoClickerCps <= 80)
+                return 0.0;
+            return Math.Max(0.0, Math.Min(1.0, (currentAutoClickerCps - 80) / 120.0));
+        }
+
+        private string GlitchText(string source, double rate)
+        {
+            if (string.IsNullOrEmpty(source) || rate <= 0.0)
+                return source;
+
+            glitchSb.Clear();
+            if (glitchSb.Capacity < source.Length)
+                glitchSb.Capacity = source.Length;
+
+            for (int i = 0; i < source.Length; i++)
+            {
+                char ch = source[i];
+                if (char.IsLetter(ch) && glitchRng.NextDouble() < rate)
+                {
+                    char lower = char.ToLowerInvariant(ch);
+                    int mode = glitchRng.Next(3);
+                    if (mode == 0)
+                    {
+                        ch = lower switch
+                        {
+                            'a' => '@',
+                            'e' => '3',
+                            'i' => '1',
+                            'o' => '0',
+                            's' => '$',
+                            't' => '7',
+                            'g' => '9',
+                            'b' => '8',
+                            'z' => '2',
+                            _ => char.IsUpper(ch) ? char.ToLowerInvariant(ch) : char.ToUpperInvariant(ch)
+                        };
+                    }
+                    else if (mode == 1)
+                    {
+                        ch = char.IsUpper(ch) ? char.ToLowerInvariant(ch) : char.ToUpperInvariant(ch);
+                    }
+                    else
+                    {
+                        const string glitchChars = "#$%?!ØЖΣ¥";
+                        ch = glitchChars[glitchRng.Next(glitchChars.Length)];
+                    }
+                }
+                glitchSb.Append(ch);
+            }
+            return glitchSb.ToString();
+        }
+
+        private string BuildStaticCorruptedHelp(string cleanHelp, double corruption, int seed)
+        {
+            var rng = new Random(seed);
+            glitchSb.Clear();
+            if (glitchSb.Capacity < cleanHelp.Length * 3)
+                glitchSb.Capacity = cleanHelp.Length * 3;
+
+            // Spreads downward from top of help text proportionally to corruption
+            int spreadEnd = (int)Math.Round(cleanHelp.Length * Math.Min(1.0, 0.20 + corruption * 0.85));
+            double leetChance = 0.08 + corruption * 0.28;
+            double zalgoChance = 0.14 + corruption * 0.58;
+
+            for (int i = 0; i < cleanHelp.Length; i++)
+            {
+                char ch = cleanHelp[i];
+                if (i < spreadEnd && char.IsLetter(ch))
+                {
+                    if (rng.NextDouble() < leetChance)
+                    {
+                        ch = ch switch
+                        {
+                            'A' => '4',
+                            'E' => '3',
+                            'e' => '3',
+                            'I' => '1',
+                            'O' => '0',
+                            'o' => '0',
+                            _ => ch
+                        };
+                    }
+
+                    glitchSb.Append(ch);
+
+                    if (rng.NextDouble() < zalgoChance)
+                    {
+                        int upMarks = corruption > 0.55 ? rng.Next(1, 4) : rng.Next(1, 3);
+                        int downMarks = corruption > 0.45 ? rng.Next(1, 4) : rng.Next(0, 2);
+                        for (int m = 0; m < upMarks; m++)
+                            glitchSb.Append(HelpZalgoUp[rng.Next(HelpZalgoUp.Length)]);
+                        for (int m = 0; m < downMarks; m++)
+                            glitchSb.Append(HelpZalgoDown[rng.Next(HelpZalgoDown.Length)]);
+                    }
+                }
+                else
+                {
+                    glitchSb.Append(ch);
+                }
+            }
+
+            return glitchSb.ToString();
+        }
+
+        private string BuildPossessedHelp(AppLanguage lang)
+        {
+            string raw = lang switch
+            {
+                AppLanguage.Tr =>
+                    "\n\n\n      ARTIK YARDIM Y0K.\n\n" +
+                    "      KIMSE SANA YARDIM EDEM3Z.\n\n" +
+                    "      DAHA FAZLASINI ISTEDIN.\n\n" +
+                    "      DUR.",
+                AppLanguage.De =>
+                    "\n\n\n      KEINE HILFE M3HR.\n\n" +
+                    "      NIEMAND KANN DIR JETZT HELF3N.\n\n" +
+                    "      DU W0LLTEST MEHR.\n\n" +
+                    "      ST0PP.",
+                _ =>
+                    "\n\n\n      N0 MORE H3LP.\n\n" +
+                    "      NOBODY CAN HELP Y0U NOW.\n\n" +
+                    "      YOU WANT3D MORE.\n\n" +
+                    "      ST0P."
+            };
+
+            var rng = new Random(200 + (int)lang * 31);
+            glitchSb.Clear();
+            for (int i = 0; i < raw.Length; i++)
+            {
+                char ch = raw[i];
+                glitchSb.Append(ch);
+                if (!char.IsWhiteSpace(ch) && ch != '.')
+                {
+                    int up = rng.Next(2, 5);
+                    int down = rng.Next(2, 5);
+                    for (int u = 0; u < up; u++) glitchSb.Append(HelpZalgoUp[rng.Next(HelpZalgoUp.Length)]);
+                    for (int d = 0; d < down; d++) glitchSb.Append(HelpZalgoDown[rng.Next(HelpZalgoDown.Length)]);
+                }
+            }
+            return glitchSb.ToString().Replace("\n", Environment.NewLine);
+        }
+
+        private void UpdateHelpTextForCorruption(bool force = false)
+        {
+            AppLanguage lang = settings.Language;
+            bool isVoid = IsVoidActive();
+            int stateKey = isVoid ? currentAutoClickerCps : 0;
+
+            if (!force && lastHelpCorruptCps == stateKey && lastHelpCorruptLang == lang)
+                return;
+
+            lastHelpCorruptCps = stateKey;
+            lastHelpCorruptLang = lang;
+
+            ThemePalette p = paletteInitialized ? currentPalette : GetTargetPalette(settings.DarkTheme, isVoid);
+            if (!isVoid)
+            {
+                txtHelpBody.Text = Strings.HelpBody(lang).Replace("\n", Environment.NewLine);
+                txtHelpBody.ForeColor = p.FormFg;
+                return;
+            }
+
+            double corruption = GetVoidCorruption();
+            if (currentAutoClickerCps >= 200)
+            {
+                txtHelpBody.Text = BuildPossessedHelp(lang);
+                txtHelpBody.ForeColor = p.AccentRed;
+            }
+            else
+            {
+                string cleanHelp = Strings.HelpBody(lang).Replace("\n", Environment.NewLine);
+                txtHelpBody.Text = BuildStaticCorruptedHelp(cleanHelp, corruption, currentAutoClickerCps * 97 + (int)lang * 13);
+                txtHelpBody.ForeColor = LerpColor(p.FormFg, p.AccentRed, corruption * 0.55);
+            }
+        }
+
+        private void RestoreCorruptedUi()
+        {
+            if (!hasCorruptedUi)
+                return;
+
+            hasCorruptedUi = false;
+            AppLanguage lang = settings.Language;
+            ThemePalette p = paletteInitialized ? currentPalette : GetTargetPalette(settings.DarkTheme, IsVoidActive());
+
+            lblHideWhenStart.Text = Strings.HideWhenStart(lang);
+            lblAutoUpdate.Text = Strings.AutoUpdate(lang);
+            lblTheme.Text = Strings.ThemeLabel(lang);
+            lblLanguage.Text = Strings.LanguageLabel(lang);
+            if (!steamCopied)
+                lblSteamInfo.Text = Strings.SteamHint(lang);
+
+            lblF7Title.Text = Strings.F7Title(lang);
+            lblF8Title.Text = Strings.F8Title(lang);
+            lblDistanceTitle.Text = Strings.DistanceTitle(lang);
+
+            UpdateHelpTextForCorruption(force: true);
+            ApplyVisualPalette(p, isFinalFrame: true);
+        }
+
+        private void ApplyVoidSpreadCorruption(Color pulseRed, double corruption)
+        {
+            voidCorruptTick++;
+            hasCorruptedUi = true;
+            AppLanguage lang = settings.Language;
+            bool dark = settings.DarkTheme;
+            ThemePalette p = paletteInitialized ? currentPalette : GetTargetPalette(dark, true);
+
+            // 1. Only highlighted/activated buttons (those with colored borders) flicker red momentarily
+            int borderInterval = Math.Max(2, (int)Math.Round(10 - corruption * 8));
+            if (voidCorruptTick % borderInterval == 0)
+            {
+                Elegant.RButton[] candidates = currentTab switch
+                {
+                    AppTab.Main => new[] { btnTabMain, btnTabSettings, btnTabHelp, rButton1, btnRecommendedSetup },
+                    AppTab.Help => new[] { btnTabMain, btnTabSettings, btnTabHelp },
+                    _ => new[] { btnTabMain, btnTabSettings, btnTabHelp, btnHideWhenStart, btnAutoUpdate, btnThemeDark, btnThemeLight, btnLangEn, btnLangTr, btnLangDe, btnRecommendedSetup }
+                };
+
+                // Restore base active borders first, then momentarily flash selected colored borders red
+                ApplyTabStyles();
+                if (currentTab == AppTab.Settings)
+                {
+                    ApplyToggleStyle(btnHideWhenStart, settings.HideWhenStart, lang, dark, p.BtnBg, p.FormFg, p.Dimmed, p.AccentGreen);
+                    ApplyToggleStyle(btnAutoUpdate, settings.AutoUpdate, lang, dark, p.BtnBg, p.FormFg, p.Dimmed, p.AccentGreen, p.AccentOrange);
+                    ApplySegmentStyle(btnThemeDark, dark, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentGreen);
+                    ApplySegmentStyle(btnThemeLight, !dark, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentGreen);
+                    ApplySegmentStyle(btnLangEn, lang == AppLanguage.En, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
+                    ApplySegmentStyle(btnLangTr, lang == AppLanguage.Tr, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
+                    ApplySegmentStyle(btnLangDe, lang == AppLanguage.De, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
+                }
+                else if (currentTab == AppTab.Main)
+                {
+                    rButton1.BorderColor = isDistancerActive ? p.AccentGreen : p.Dimmed;
+                }
+
+                btnRecommendedSetup.BorderColor = p.AccentBlue;
+                btnRecommendedSetup.FlatAppearance.BorderColor = p.AccentBlue;
+
+                double bleedChance = 0.08 + corruption * 0.42;
+                foreach (var btn in candidates)
+                {
+                    if (!btn.Visible || !btn.Activated)
+                        continue;
+
+                    if (glitchRng.NextDouble() < bleedChance)
+                    {
+                        Color redTint = LerpColor(btn.BorderColor, pulseRed, 0.55 + corruption * 0.45);
+                        btn.BorderColor = redTint;
+                        btn.FlatAppearance.BorderColor = redTint;
+                        btn.Invalidate();
+                    }
+                }
+            }
+
+            // 2. Corruption spilling downward into lower labels (Settings & Lobby)
+            int textInterval = Math.Max(3, (int)Math.Round(14 - corruption * 10));
+            if (currentTab == AppTab.Settings && voidCorruptTick % textInterval == 0)
+            {
+                double rate = 0.08 + corruption * 0.24;
+                lblHideWhenStart.Text = (corruption >= 0.15 && glitchRng.NextDouble() < 0.25 + corruption * 0.45)
+                    ? GlitchText(Strings.HideWhenStart(lang), rate)
+                    : Strings.HideWhenStart(lang);
+
+                lblAutoUpdate.Text = (corruption >= 0.30 && glitchRng.NextDouble() < 0.18 + corruption * 0.40)
+                    ? GlitchText(Strings.AutoUpdate(lang), rate)
+                    : Strings.AutoUpdate(lang);
+
+                lblTheme.Text = (corruption >= 0.50 && glitchRng.NextDouble() < 0.14 + corruption * 0.35)
+                    ? GlitchText(Strings.ThemeLabel(lang), rate)
+                    : Strings.ThemeLabel(lang);
+
+                lblLanguage.Text = (corruption >= 0.70 && glitchRng.NextDouble() < 0.12 + corruption * 0.32)
+                    ? GlitchText(Strings.LanguageLabel(lang), rate)
+                    : Strings.LanguageLabel(lang);
+
+                if (lblSteamInfo.Visible && !steamCopied)
+                {
+                    lblSteamInfo.Text = (corruption >= 0.80 && glitchRng.NextDouble() < 0.15 + corruption * 0.30)
+                        ? GlitchText(Strings.SteamHint(lang), rate * 0.8)
+                        : Strings.SteamHint(lang);
+                }
+            }
+            else if (currentTab == AppTab.Main && voidCorruptTick % textInterval == 0)
+            {
+                double rate = 0.08 + corruption * 0.22;
+                lblF7Title.Text = (corruption >= 0.20 && glitchRng.NextDouble() < 0.20 + corruption * 0.40)
+                    ? GlitchText(Strings.F7Title(lang), rate)
+                    : Strings.F7Title(lang);
+
+                lblF8Title.Text = (corruption >= 0.45 && glitchRng.NextDouble() < 0.16 + corruption * 0.36)
+                    ? GlitchText(Strings.F8Title(lang), rate)
+                    : Strings.F8Title(lang);
+
+                lblDistanceTitle.Text = (corruption >= 0.70 && glitchRng.NextDouble() < 0.14 + corruption * 0.32)
+                    ? GlitchText(Strings.DistanceTitle(lang), rate)
+                    : Strings.DistanceTitle(lang);
+            }
+        }
+
         private void UpdateCpsPulseState()
         {
+            bool isVoid = IsVoidActive();
             bool settingsPulse = currentTab == AppTab.Settings &&
                 (cpsPsstMode || (cpsOverdrive && currentAutoClickerCps >= 60));
-            bool lobbyPulse = currentTab == AppTab.Main && isF6Enabled && currentAutoClickerCps > 80;
-            bool shouldPulse = Visible && (settingsPulse || lobbyPulse);
+            bool lobbyPulse = currentTab == AppTab.Main && (isVoid || (isF6Enabled && currentAutoClickerCps > 80));
+            bool helpPulse = currentTab == AppTab.Help && isVoid;
+            bool shouldPulse = Visible && (settingsPulse || lobbyPulse || helpPulse);
+
+            if (!isVoid)
+                RestoreCorruptedUi();
 
             if (!shouldPulse)
             {
@@ -851,16 +1390,21 @@ namespace Distancer_
                 cpsPulseTimer = new System.Windows.Forms.Timer { Interval = 55 };
                 cpsPulseTimer.Tick += (s, e) =>
                 {
+                    bool voidNow = IsVoidActive();
                     bool activeSettings = Visible && currentTab == AppTab.Settings &&
                         (cpsPsstMode || (cpsOverdrive && currentAutoClickerCps >= 60));
-                    bool activeLobby = Visible && currentTab == AppTab.Main && isF6Enabled && currentAutoClickerCps > 80;
+                    bool activeLobby = Visible && currentTab == AppTab.Main && (voidNow || (isF6Enabled && currentAutoClickerCps > 80));
+                    bool activeHelp = Visible && currentTab == AppTab.Help && voidNow;
 
-                    if (IsDisposed || (!activeSettings && !activeLobby))
+                    if (IsDisposed || (!activeSettings && !activeLobby && !activeHelp))
                     {
                         cpsPulseTimer?.Stop();
                         sliderCps.SetJitter(0f, 0f);
                         lblCpsValue.Left = baseCpsValueLeft;
                         rButton2.Left = baseRButton2Left;
+                        rButton2.Top = baseRButton2Top;
+                        if (!voidNow)
+                            RestoreCorruptedUi();
                         return;
                     }
 
@@ -871,7 +1415,16 @@ namespace Distancer_
                     int b = (int)Math.Round(28 + wave * 42);
                     Color pulseRed = Color.FromArgb(r, g, b);
 
-                    if (activeLobby)
+                    if (voidNow)
+                    {
+                        ApplyVoidSpreadCorruption(pulseRed, GetVoidCorruption());
+                    }
+                    else if (hasCorruptedUi)
+                    {
+                        RestoreCorruptedUi();
+                    }
+
+                    if (activeLobby && isF6Enabled && currentAutoClickerCps > 80)
                     {
                         rButton2.BorderColor = pulseRed;
 
@@ -920,6 +1473,13 @@ namespace Distancer_
                     btnMoreCps.BorderColor = pulseRed;
                     btnMoreCps.FlatAppearance.BorderColor = pulseRed;
                     btnMoreCps.Invalidate();
+
+                    if (cpsPsstMode)
+                    {
+                        btnPsstCps.BorderColor = pulseRed;
+                        btnPsstCps.FlatAppearance.BorderColor = pulseRed;
+                        btnPsstCps.Invalidate();
+                    }
 
                     if (cpsPsstMode && currentAutoClickerCps > 80)
                     {
@@ -1011,7 +1571,7 @@ namespace Distancer_
                 return;
             settings.DarkTheme = true;
             settings.Save();
-            ApplyThemeAndLanguage();
+            ApplyThemeAndLanguage(themeAnimMs: 280);
         }
 
         private void btnThemeLight_Click(object? sender, EventArgs e)
@@ -1020,7 +1580,7 @@ namespace Distancer_
                 return;
             settings.DarkTheme = false;
             settings.Save();
-            ApplyThemeAndLanguage();
+            ApplyThemeAndLanguage(themeAnimMs: 280);
         }
 
         private void btnLangEn_Click(object? sender, EventArgs e) => SetLanguage(AppLanguage.En);
@@ -1155,18 +1715,16 @@ namespace Distancer_
         private void ApplyTabStyles()
         {
             bool dark = settings.DarkTheme;
-            Color activeFg = dark ? Color.White : Color.FromArgb(28, 28, 34);
-            Color dimmed = dark ? Color.Gray : Color.FromArgb(125, 128, 138);
-            Color btnBg = dark ? Color.FromArgb(43, 43, 43) : Color.FromArgb(230, 232, 238);
-            Color btnBorder = dark ? Color.FromArgb(72, 72, 72) : Color.FromArgb(175, 180, 190);
-            Color accentBlue = dark ? Color.FromArgb(56, 189, 248) : Color.FromArgb(0, 120, 215);
+            ThemePalette p = paletteInitialized ? currentPalette : GetTargetPalette(dark, IsVoidActive());
 
-            ApplySegmentStyle(btnTabMain, currentTab == AppTab.Main, dark, btnBg, activeFg, dimmed, btnBorder, accentBlue);
-            ApplySegmentStyle(btnTabSettings, currentTab == AppTab.Settings, dark, btnBg, activeFg, dimmed, btnBorder, accentBlue);
-            ApplySegmentStyle(btnTabHelp, currentTab == AppTab.Help, dark, btnBg, activeFg, dimmed, btnBorder, accentBlue);
+            ApplySegmentStyle(btnTabMain, currentTab == AppTab.Main, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
+            ApplySegmentStyle(btnTabSettings, currentTab == AppTab.Settings, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
+            ApplySegmentStyle(btnTabHelp, currentTab == AppTab.Help, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
         }
 
-        private void ApplyThemeAndLanguage()
+        private void ApplyThemeAndLanguage() => ApplyThemeAndLanguage(0);
+
+        private void ApplyThemeAndLanguage(int themeAnimMs)
         {
             AppLanguage lang = settings.Language;
             bool dark = settings.DarkTheme;
@@ -1214,7 +1772,7 @@ namespace Distancer_
             lblSteamInfo.Visible = showSteamConfig;
 
             // Help tab text
-            txtHelpBody.Text = Strings.HelpBody(lang).Replace("\n", Environment.NewLine);
+            UpdateHelpTextForCorruption(force: true);
 
             // Bottom bar texts
             btnRecommendedSetup.Text = Strings.MoveToProgramsBtn(lang);
@@ -1225,73 +1783,12 @@ namespace Distancer_
             trayF7F8Item.Text = Strings.TrayF7F8(lang);
             trayCloseItem.Text = Strings.TrayClose(lang);
 
-            Color formBg = dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(243, 244, 248);
-            Color formFg = dark ? Color.White : Color.FromArgb(28, 28, 34);
-            Color dimmed = dark ? Color.Gray : Color.FromArgb(125, 128, 138);
-            Color boxBg = dark ? Color.FromArgb(38, 38, 38) : Color.White;
-            Color btnBg = dark ? Color.FromArgb(43, 43, 43) : Color.FromArgb(230, 232, 238);
-            Color btnBorder = dark ? Color.FromArgb(72, 72, 72) : Color.FromArgb(175, 180, 190);
-            Color accentGreen = dark ? Color.LightGreen : Color.FromArgb(46, 160, 67);
-            Color accentBlue = dark ? Color.FromArgb(56, 189, 248) : Color.FromArgb(0, 120, 215);
-            Color accentOrange = dark ? Color.FromArgb(251, 146, 60) : Color.FromArgb(234, 88, 12);
-            Color accentRed = dark ? Color.FromArgb(239, 68, 68) : Color.FromArgb(220, 38, 38);
+            bool isVoid = IsVoidActive();
+            appliedVoidTheme = isVoid;
+            ThemePalette target = GetTargetPalette(dark, isVoid);
 
-            BackColor = formBg;
-            ForeColor = formFg;
-            pnlMain.BackColor = formBg;
-            pnlSettings.BackColor = formBg;
-            pnlHelp.BackColor = formBg;
-
-            txtF7.BackColor = boxBg;
-            txtF8.BackColor = boxBg;
-            txtDistance.BackColor = boxBg;
-
-            txtHelpBody.BackColor = boxBg;
-            txtHelpBody.ForeColor = formFg;
-
-            lblHideWhenStart.ForeColor = formFg;
-            lblAutoUpdate.ForeColor = formFg;
-            lblCps.ForeColor = formFg;
-            sliderCps.DarkMode = dark;
-            sliderCps.AccentColor = accentBlue;
-            sliderCps.WarningColor = accentOrange;
-            sliderCps.DangerColor = accentRed;
-            UpdateCpsUi();
-            lblTheme.ForeColor = formFg;
-            lblLanguage.ForeColor = formFg;
-            lblSteamInfo.ForeColor = steamCopied
-                ? (dark ? Color.FromArgb(155, 215, 155) : Color.FromArgb(30, 125, 55))
-                : dimmed;
-
-            ApplyToggleStyle(btnHideWhenStart, settings.HideWhenStart, lang, dark, btnBg, formFg, dimmed, accentGreen);
-            ApplyToggleStyle(btnAutoUpdate, settings.AutoUpdate, lang, dark, btnBg, formFg, dimmed, accentGreen, accentOrange);
-
-            ApplySegmentStyle(btnThemeDark, dark, dark, btnBg, formFg, dimmed, btnBorder, accentGreen);
-            ApplySegmentStyle(btnThemeLight, !dark, dark, btnBg, formFg, dimmed, btnBorder, accentGreen);
-
-            ApplySegmentStyle(btnLangEn, lang == AppLanguage.En, dark, btnBg, formFg, dimmed, btnBorder, accentBlue);
-            ApplySegmentStyle(btnLangTr, lang == AppLanguage.Tr, dark, btnBg, formFg, dimmed, btnBorder, accentBlue);
-            ApplySegmentStyle(btnLangDe, lang == AppLanguage.De, dark, btnBg, formFg, dimmed, btnBorder, accentBlue);
-
-            btnCopySteam.DarkMode = dark;
-            btnCopySteam.BackColor = btnBg;
-            btnCopySteam.ForeColor = formFg;
-            btnCopySteam.FlatAppearance.BorderColor = btnBorder;
             mainToolTip.SetToolTip(btnCopySteam, Strings.CopyOpenSteamTooltip(lang));
-
-            btnOpenFolder.DarkMode = dark;
-            btnOpenFolder.BackColor = btnBg;
-            btnOpenFolder.ForeColor = formFg;
-            btnOpenFolder.FlatAppearance.BorderColor = btnBorder;
-            Image? oldFolder = btnOpenFolder.Image;
-            btnOpenFolder.Image = CreateFolderIcon(formFg, Math.Max(16, (int)Math.Round(btnOpenFolder.Height * 0.54)));
-            oldFolder?.Dispose();
             mainToolTip.SetToolTip(btnOpenFolder, Strings.OpenFolderTooltip(lang));
-
-            btnSteam.DarkMode = dark;
-            btnSteam.BackColor = btnBg;
-            btnSteam.ForeColor = formFg;
-            btnSteam.FlatAppearance.BorderColor = btnBorder;
 #if DEBUG
             Image? oldSteam = btnSteam.Image;
             btnSteam.Image = null;
@@ -1306,31 +1803,104 @@ namespace Distancer_
             };
             mainToolTip.SetToolTip(btnSteam, debugTip);
 #else
-            Image? oldSteam = btnSteam.Image;
-            btnSteam.Image = CreateSteamIcon(formFg, Math.Max(16, (int)Math.Round(btnSteam.Height * 0.56)));
-            oldSteam?.Dispose();
             mainToolTip.SetToolTip(btnSteam, Strings.OpenInSteamTooltip(lang));
 #endif
 
+            trayMenu.Renderer = new TrayMenuRenderer(dark);
+            trayMenu.BackColor = dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(228, 231, 236);
+            trayMenu.ForeColor = target.FormFg;
+
+            StartPaletteTransition(target, themeAnimMs);
+            UpdateBottomBarLayout();
+        }
+
+        private void ApplyVisualPalette(ThemePalette p, bool isFinalFrame)
+        {
+            AppLanguage lang = settings.Language;
+            bool dark = settings.DarkTheme;
+
+            BackColor = p.FormBg;
+            ForeColor = p.FormFg;
+            pnlMain.BackColor = p.FormBg;
+            pnlSettings.BackColor = p.FormBg;
+            pnlHelp.BackColor = p.FormBg;
+
+            txtF7.BackColor = p.BoxBg;
+            txtF8.BackColor = p.BoxBg;
+            txtDistance.BackColor = p.BoxBg;
+
+            txtHelpBody.BackColor = p.BoxBg;
+            if (!IsVoidActive())
+                txtHelpBody.ForeColor = p.FormFg;
+
+            lblHideWhenStart.ForeColor = p.FormFg;
+            lblAutoUpdate.ForeColor = p.FormFg;
+            sliderCps.DarkMode = dark;
+            sliderCps.AccentColor = p.AccentBlue;
+            sliderCps.WarningColor = p.AccentOrange;
+            sliderCps.DangerColor = p.AccentRed;
+            sliderCps.Invalidate();
+            UpdateCpsUi();
+
+            lblTheme.ForeColor = p.FormFg;
+            lblLanguage.ForeColor = p.FormFg;
+            lblSteamInfo.ForeColor = steamCopied
+                ? (dark ? Color.FromArgb(155, 215, 155) : Color.FromArgb(30, 125, 55))
+                : p.Dimmed;
+
+            ApplyToggleStyle(btnHideWhenStart, settings.HideWhenStart, lang, dark, p.BtnBg, p.FormFg, p.Dimmed, p.AccentGreen);
+            ApplyToggleStyle(btnAutoUpdate, settings.AutoUpdate, lang, dark, p.BtnBg, p.FormFg, p.Dimmed, p.AccentGreen, p.AccentOrange);
+
+            ApplySegmentStyle(btnThemeDark, dark, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentGreen);
+            ApplySegmentStyle(btnThemeLight, !dark, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentGreen);
+
+            ApplySegmentStyle(btnLangEn, lang == AppLanguage.En, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
+            ApplySegmentStyle(btnLangTr, lang == AppLanguage.Tr, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
+            ApplySegmentStyle(btnLangDe, lang == AppLanguage.De, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
+
+            btnCopySteam.DarkMode = dark;
+            btnCopySteam.BackColor = p.BtnBg;
+            btnCopySteam.ForeColor = p.FormFg;
+            btnCopySteam.FlatAppearance.BorderColor = p.BtnBorder;
+
+            btnOpenFolder.DarkMode = dark;
+            btnOpenFolder.BackColor = p.BtnBg;
+            btnOpenFolder.ForeColor = p.FormFg;
+            btnOpenFolder.FlatAppearance.BorderColor = p.BtnBorder;
+            if (isFinalFrame)
+            {
+                Image? oldFolder = btnOpenFolder.Image;
+                btnOpenFolder.Image = CreateFolderIcon(p.FormFg, Math.Max(16, (int)Math.Round(btnOpenFolder.Height * 0.54)));
+                oldFolder?.Dispose();
+            }
+
+            btnSteam.DarkMode = dark;
+            btnSteam.BackColor = p.BtnBg;
+            btnSteam.ForeColor = p.FormFg;
+            btnSteam.FlatAppearance.BorderColor = p.BtnBorder;
+#if !DEBUG
+            if (isFinalFrame)
+            {
+                Image? oldSteam = btnSteam.Image;
+                btnSteam.Image = CreateSteamIcon(p.FormFg, Math.Max(16, (int)Math.Round(btnSteam.Height * 0.56)));
+                oldSteam?.Dispose();
+            }
+#endif
+
             btnRecommendedSetup.DarkMode = dark;
-            btnRecommendedSetup.BackColor = btnBg;
-            btnRecommendedSetup.ForeColor = formFg;
+            btnRecommendedSetup.BackColor = p.BtnBg;
+            btnRecommendedSetup.ForeColor = p.FormFg;
             btnRecommendedSetup.Activated = true;
-            btnRecommendedSetup.BorderColor = accentBlue;
-            btnRecommendedSetup.FlatAppearance.BorderColor = accentBlue;
+            btnRecommendedSetup.BorderColor = p.AccentBlue;
+            btnRecommendedSetup.FlatAppearance.BorderColor = p.AccentBlue;
 
             rButton1.DarkMode = dark;
-            rButton1.BackColor = btnBg;
+            rButton1.BackColor = p.BtnBg;
             rButton2.DarkMode = dark;
-            rButton2.BackColor = btnBg;
-
-            trayMenu.Renderer = new TrayMenuRenderer(dark);
-            trayMenu.BackColor = dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(248, 249, 252);
-            trayMenu.ForeColor = formFg;
+            rButton2.BackColor = p.BtnBg;
 
             ApplyTabStyles();
-            UpdateBottomBarLayout();
-            UpdateTitleBarTheme();
+            ApplyDwmFromPalette(p, isFinalFrame);
             UpdateDistancerStatus();
             UpdateAutoClickerStatus();
 
@@ -1583,12 +2153,12 @@ namespace Distancer_
             bool dark = settings.DarkTheme;
             AppLanguage lang = settings.Language;
 
-            Color activeTitleColor = dark ? Color.FromArgb(235, 235, 240) : Color.FromArgb(28, 28, 34);
-            Color activeTextColor = dark ? Color.White : Color.FromArgb(28, 28, 34);
-            Color dimmedColor = dark ? Color.Gray : Color.FromArgb(125, 128, 138);
-            Color greenBorder = dark ? Color.LightGreen : Color.FromArgb(46, 160, 67);
-            Color standbyBorder = dark ? Color.Goldenrod : Color.FromArgb(196, 138, 12);
-            Color redBorder = dark ? Color.FromArgb(239, 68, 68) : Color.FromArgb(220, 38, 38);
+            Color activeTitleColor = paletteInitialized ? currentPalette.FormFg : (dark ? Color.FromArgb(235, 235, 240) : Color.FromArgb(32, 35, 42));
+            Color activeTextColor = paletteInitialized ? currentPalette.FormFg : (dark ? Color.White : Color.FromArgb(32, 35, 42));
+            Color dimmedColor = paletteInitialized ? currentPalette.Dimmed : (dark ? Color.Gray : Color.FromArgb(95, 100, 112));
+            Color greenBorder = paletteInitialized ? currentPalette.AccentGreen : (dark ? Color.LightGreen : Color.FromArgb(34, 139, 58));
+            Color standbyBorder = dark ? Color.Goldenrod : Color.FromArgb(184, 126, 10);
+            Color redBorder = paletteInitialized ? currentPalette.AccentRed : (dark ? Color.FromArgb(239, 68, 68) : Color.FromArgb(205, 42, 42));
             bool isOverdriveCps = currentAutoClickerCps > 50;
             bool isVoidCps = currentAutoClickerCps > 80;
 
@@ -1639,11 +2209,11 @@ namespace Distancer_
             bool dark = settings.DarkTheme;
             AppLanguage lang = settings.Language;
 
-            Color activeTitleColor = dark ? Color.FromArgb(235, 235, 240) : Color.FromArgb(28, 28, 34);
-            Color activeTextColor = dark ? Color.FromArgb(220, 220, 230) : Color.FromArgb(30, 30, 36);
-            Color btnActiveFg = dark ? Color.White : Color.FromArgb(28, 28, 34);
-            Color dimmedColor = dark ? Color.Gray : Color.FromArgb(125, 128, 138);
-            Color greenBorder = dark ? Color.LightGreen : Color.FromArgb(46, 160, 67);
+            Color activeTitleColor = paletteInitialized ? currentPalette.FormFg : (dark ? Color.FromArgb(235, 235, 240) : Color.FromArgb(32, 35, 42));
+            Color activeTextColor = paletteInitialized ? currentPalette.FormFg : (dark ? Color.FromArgb(220, 220, 230) : Color.FromArgb(32, 35, 42));
+            Color btnActiveFg = paletteInitialized ? currentPalette.FormFg : (dark ? Color.White : Color.FromArgb(32, 35, 42));
+            Color dimmedColor = paletteInitialized ? currentPalette.Dimmed : (dark ? Color.Gray : Color.FromArgb(95, 100, 112));
+            Color greenBorder = paletteInitialized ? currentPalette.AccentGreen : (dark ? Color.LightGreen : Color.FromArgb(34, 139, 58));
 
             trayF7F8Item.Checked = isDistancerActive;
             rButton1.Activated = isDistancerActive;
@@ -1697,7 +2267,7 @@ namespace Distancer_
         private void SetWaitingStatus(Label label)
         {
             label.Text = Strings.StatusWaiting(settings.Language);
-            label.ForeColor = settings.DarkTheme ? Color.Gray : Color.FromArgb(125, 128, 138);
+            label.ForeColor = paletteInitialized ? currentPalette.Dimmed : (settings.DarkTheme ? Color.Gray : Color.FromArgb(95, 100, 112));
         }
 
         // Set status and start its 15-second timer
@@ -1945,6 +2515,8 @@ namespace Distancer_
             cpsPulseTimer?.Dispose();
             cpsShakeTimer?.Stop();
             cpsShakeTimer?.Dispose();
+            themeAnimTimer?.Stop();
+            themeAnimTimer?.Dispose();
             jumpscareTimer?.Stop();
             jumpscareTimer?.Dispose();
             if (voidButtonForm != null && !voidButtonForm.IsDisposed)
@@ -2182,10 +2754,10 @@ namespace Distancer_
             }
 
             public override Color ToolStripDropDownBackground =>
-                dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(248, 249, 252);
+                dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(228, 231, 236);
 
             public override Color MenuBorder =>
-                dark ? Color.FromArgb(62, 62, 62) : Color.FromArgb(200, 204, 214);
+                dark ? Color.FromArgb(62, 62, 62) : Color.FromArgb(168, 174, 186);
 
             public override Color MenuItemSelected =>
                 dark ? Color.FromArgb(0, 120, 215) : Color.FromArgb(0, 120, 215);
@@ -2207,15 +2779,17 @@ namespace Distancer_
         private const int FadeDurationMs = 10000;
         private readonly System.Windows.Forms.Timer animTimer;
         private readonly Random rng = new Random();
-        private readonly System.Text.StringBuilder zalgoSb = new System.Text.StringBuilder(96);
-        private readonly char[] pickedGlyphs = new char[5];
-        private readonly Font zalgoFont = new Font("Consolas", 13F, FontStyle.Bold);
-        private readonly Pen borderPen = new Pen(Color.FromArgb(200, 220, 30, 30), 1.8f);
+        private readonly System.Text.StringBuilder zalgoSb = new System.Text.StringBuilder(160);
+        private Font? zalgoFont;
+        private int cachedFontHeight;
+        private Size lastRegionSize = Size.Empty;
         private long fadeStartTicks;
-        private string currentZalgoText;
+        private string currentLine1;
+        private string currentLine2;
         private int frameCount;
+        private bool isHovered;
+        private bool isPressed;
 
-        private const string BaseGlyphs = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789ÆØΨΩЖДΞΣ#@$%&?";
         private static readonly char[] ZalgoUp =
         {
             '\u030d','\u030e','\u0304','\u0305','\u033f','\u0311','\u0306','\u0310',
@@ -2239,19 +2813,23 @@ namespace Distancer_
         public ZalgoVoidButtonForm()
         {
             FormBorderStyle = FormBorderStyle.None;
+            AutoScaleMode = AutoScaleMode.None;
+            MinimumSize = new Size(1, 1);
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
-            Size = new Size(196, 66);
-            BackColor = Color.FromArgb(14, 6, 8);
+            Size = new Size(92, 80);
+            BackColor = Color.FromArgb(20, 9, 11);
             Opacity = 0.0;
             Cursor = Cursors.Hand;
             SetStyle(
                 ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw |
                 ControlStyles.UserPaint,
                 true);
 
-            currentZalgoText = BuildRandomZalgo(5);
+            currentLine1 = BuildZalgoWord("Even");
+            currentLine2 = BuildZalgoWord("More?");
 
             animTimer = new System.Windows.Forms.Timer { Interval = 33 };
             animTimer.Tick += (s, e) =>
@@ -2267,9 +2845,10 @@ namespace Distancer_
                 Opacity = progress;
 
                 frameCount++;
-                if (frameCount % 4 == 0)
+                if (frameCount % 10 == 0)
                 {
-                    currentZalgoText = BuildRandomZalgo(5);
+                    currentLine1 = BuildZalgoWord("Even");
+                    currentLine2 = BuildZalgoWord("More?");
                     Invalidate();
                 }
             };
@@ -2277,14 +2856,19 @@ namespace Distancer_
 
         protected override bool ShowWithoutActivation => true;
 
-        public void ShowWithFade(Form owner)
+        public void ShowWithFade(Form owner, Rectangle screenBounds)
         {
             Opacity = 0.0;
             frameCount = 0;
+            isHovered = false;
+            isPressed = false;
             fadeStartTicks = Stopwatch.GetTimestamp();
-            currentZalgoText = BuildRandomZalgo(5);
+            currentLine1 = BuildZalgoWord("Even");
+            currentLine2 = BuildZalgoWord("More?");
+            SetBounds(screenBounds.X, screenBounds.Y, screenBounds.Width, screenBounds.Height);
             if (!Visible)
                 Show(owner);
+            SetBounds(screenBounds.X, screenBounds.Y, screenBounds.Width, screenBounds.Height);
             animTimer.Start();
             Invalidate();
         }
@@ -2293,58 +2877,167 @@ namespace Distancer_
         {
             animTimer.Stop();
             Opacity = 0.0;
+            isHovered = false;
+            isPressed = false;
             Hide();
         }
 
-        private string BuildRandomZalgo(int length)
+        private char MutateChar(char c)
+        {
+            // Subtle occasional case flip
+            if (char.IsLetter(c) && rng.NextDouble() < 0.22)
+                c = char.IsUpper(c) ? char.ToLowerInvariant(c) : char.ToUpperInvariant(c);
+
+            // Readable leet lookalikes only
+            if (rng.NextDouble() < 0.22)
+            {
+                return char.ToLowerInvariant(c) switch
+                {
+                    'e' => '3',
+                    'o' => '0',
+                    '?' => rng.Next(2) == 0 ? '¿' : '?',
+                    _ => c
+                };
+            }
+
+            return c;
+        }
+
+        private string BuildZalgoWord(string word)
         {
             zalgoSb.Clear();
-            int count = 0;
-            while (count < length)
+            for (int i = 0; i < word.Length; i++)
             {
-                char c = BaseGlyphs[rng.Next(BaseGlyphs.Length)];
-                bool duplicate = false;
-                for (int j = 0; j < count; j++)
+                zalgoSb.Append(MutateChar(word[i]));
+                if (rng.NextDouble() < 0.65)
                 {
-                    if (pickedGlyphs[j] == c) { duplicate = true; break; }
+                    int upCount = rng.Next(0, 2);
+                    int downCount = rng.Next(0, 2);
+                    for (int u = 0; u < upCount; u++) zalgoSb.Append(ZalgoUp[rng.Next(ZalgoUp.Length)]);
+                    for (int d = 0; d < downCount; d++) zalgoSb.Append(ZalgoDown[rng.Next(ZalgoDown.Length)]);
                 }
-                if (duplicate)
-                    continue;
-
-                pickedGlyphs[count++] = c;
-                zalgoSb.Append(c);
-                int upCount = rng.Next(3, 6);
-                int midCount = rng.Next(1, 3);
-                int downCount = rng.Next(3, 6);
-                for (int i = 0; i < upCount; i++) zalgoSb.Append(ZalgoUp[rng.Next(ZalgoUp.Length)]);
-                for (int i = 0; i < midCount; i++) zalgoSb.Append(ZalgoMid[rng.Next(ZalgoMid.Length)]);
-                for (int i = 0; i < downCount; i++) zalgoSb.Append(ZalgoDown[rng.Next(ZalgoDown.Length)]);
             }
             return zalgoSb.ToString();
+        }
+
+        private static System.Drawing.Drawing2D.GraphicsPath CreateRoundedPath(Rectangle rect, int radius)
+        {
+            var path = new System.Drawing.Drawing2D.GraphicsPath();
+            float curve = Math.Max(1f, radius * 2f);
+            path.StartFigure();
+            path.AddArc(rect.X, rect.Y, curve, curve, 180, 90);
+            path.AddArc(rect.Right - curve, rect.Y, curve, curve, 270, 90);
+            path.AddArc(rect.Right - curve, rect.Bottom - curve, curve, curve, 0, 90);
+            path.AddArc(rect.X, rect.Bottom - curve, curve, curve, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            isHovered = true;
+            Invalidate();
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            isHovered = false;
+            isPressed = false;
+            Invalidate();
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
             if (e.Button == MouseButtons.Left)
+            {
+                isPressed = true;
+                Invalidate();
                 VoidClicked?.Invoke();
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (isPressed)
+            {
+                isPressed = false;
+                Invalidate();
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.Clear(Color.FromArgb(14, 6, 8));
 
-            g.DrawRectangle(borderPen, 1, 1, Width - 3, Height - 3);
+            float ratio = g.DpiX / 192.0f;
+            int border = Math.Max(2, (int)Math.Round((ratio * 5 - 1) / 2) * 2 + 1);
+            int radius = Math.Max(4, (int)Math.Round(ratio * 6, MidpointRounding.AwayFromZero));
 
-            TextRenderer.DrawText(
-                g,
-                currentZalgoText,
-                zalgoFont,
-                ClientRectangle,
-                Color.FromArgb(245, 70, 70),
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoClipping);
+            Rectangle rectSurface = ClientRectangle;
+            using (var pathSurface = CreateRoundedPath(rectSurface, radius + border))
+            {
+                if (lastRegionSize != rectSurface.Size)
+                {
+                    lastRegionSize = rectSurface.Size;
+                    Region?.Dispose();
+                    Region = new Region(pathSurface);
+                }
+
+                Color fill = isPressed
+                    ? Color.FromArgb(46, 16, 20)
+                    : (isHovered ? Color.FromArgb(32, 13, 16) : Color.FromArgb(20, 9, 11));
+                using (var fillBrush = new SolidBrush(fill))
+                    g.FillPath(fillBrush, pathSurface);
+            }
+
+            Rectangle borderRect = new Rectangle(border, border, Math.Max(4, Width - 2 * border), Math.Max(4, Height - 2 * border));
+            Color baseBorder = Color.FromArgb(220, 42, 42);
+            Color topBorder = Color.FromArgb(250, 92, 92);
+
+            using (var bgPath = CreateRoundedPath(borderRect, radius))
+            using (var bgBrush = new System.Drawing.Drawing2D.LinearGradientBrush(
+                new PointF(0, borderRect.Top),
+                new PointF(0, borderRect.Bottom),
+                Color.FromArgb(44, baseBorder),
+                Color.FromArgb(0, baseBorder)))
+            {
+                bgBrush.InterpolationColors = new System.Drawing.Drawing2D.ColorBlend
+                {
+                    Colors = new[] { Color.FromArgb(44, baseBorder), Color.FromArgb(0, baseBorder), Color.FromArgb(0, baseBorder) },
+                    Positions = new[] { 0f, 0.28f, 1f }
+                };
+                g.FillPath(bgBrush, bgPath);
+
+                using var borderBrush = new System.Drawing.Drawing2D.LinearGradientBrush(
+                    new PointF(0, borderRect.Top),
+                    new PointF(0, borderRect.Bottom),
+                    topBorder,
+                    baseBorder);
+                using var borderPen = new Pen(borderBrush, border) { Alignment = System.Drawing.Drawing2D.PenAlignment.Outset };
+                g.DrawPath(borderPen, bgPath);
+            }
+
+            if (zalgoFont == null || cachedFontHeight != Height)
+            {
+                zalgoFont?.Dispose();
+                cachedFontHeight = Height;
+                float fontSize = Math.Max(8.5f, Math.Min(11.5f, Height * 0.135f));
+                zalgoFont = new Font("Consolas", fontSize, FontStyle.Bold);
+            }
+
+            Color textColor = isHovered ? Color.FromArgb(255, 96, 96) : Color.FromArgb(245, 70, 70);
+            int halfH = Height / 2;
+            Rectangle topRect = new Rectangle(4, 4, Width - 8, halfH - 2);
+            Rectangle botRect = new Rectangle(4, halfH - 4, Width - 8, Height - halfH);
+            TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoClipping;
+
+            TextRenderer.DrawText(g, currentLine1, zalgoFont, topRect, textColor, flags);
+            TextRenderer.DrawText(g, currentLine2, zalgoFont, botRect, textColor, flags);
         }
 
         protected override void Dispose(bool disposing)
@@ -2353,8 +3046,7 @@ namespace Distancer_
             {
                 animTimer.Stop();
                 animTimer.Dispose();
-                zalgoFont.Dispose();
-                borderPen.Dispose();
+                zalgoFont?.Dispose();
             }
             base.Dispose(disposing);
         }

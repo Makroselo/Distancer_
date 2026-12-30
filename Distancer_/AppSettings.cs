@@ -215,12 +215,10 @@ namespace Distancer_
             "Unlock 5–80 CPS overdrive mode (at your own risk).",
             "5–80 CPS sınırını aç (sorumluluk sende).",
             "5–80 CPS Overdrive freischalten (auf eigene Gefahr).");
-        public static string CpsPsstOff(AppLanguage l) => "psst";
-        public static string CpsPsstOn(AppLanguage l) => "psst!";
         public static string CpsPsstTooltip(AppLanguage l) => Pick(l,
-            "Psst... unlock hidden 5–200 CPS void zone.",
-            "Psst... gizli 5–200 CPS bölgesini aç.",
-            "Psst... versteckte 5–200 CPS Zone öffnen.");
+            "Unlock hidden 5–200 CPS void zone.",
+            "Gizli 5–200 CPS bölgesini aç.",
+            "Versteckte 5–200 CPS Zone öffnen.");
         public static string ThemeLabel(AppLanguage l) => Pick(l, "Theme", "Tema", "Design");
         public static string ThemeDark(AppLanguage l) => Pick(l, "Dark", "Koyu", "Dunkel");
         public static string ThemeLight(AppLanguage l) => Pick(l, "Light", "Açık", "Hell");

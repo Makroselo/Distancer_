@@ -35,12 +35,12 @@ namespace Distancer_
             Font = new Font("Segoe UI", 9F);
             Text = Strings.MovePromptTitle(lang);
 
-            Color bg = dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(243, 244, 248);
-            Color fg = dark ? Color.FromArgb(240, 240, 240) : Color.FromArgb(28, 28, 34);
-            Color dimmed = dark ? Color.Gray : Color.FromArgb(125, 128, 138);
-            Color btnBg = dark ? Color.FromArgb(43, 43, 43) : Color.FromArgb(230, 232, 238);
-            Color btnBorder = dark ? Color.FromArgb(72, 72, 72) : Color.FromArgb(175, 180, 190);
-            Color accentBlue = dark ? Color.FromArgb(56, 189, 248) : Color.FromArgb(0, 120, 215);
+            Color bg = dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(218, 221, 227);
+            Color fg = dark ? Color.FromArgb(240, 240, 240) : Color.FromArgb(32, 35, 42);
+            Color dimmed = dark ? Color.Gray : Color.FromArgb(95, 100, 112);
+            Color btnBg = dark ? Color.FromArgb(43, 43, 43) : Color.FromArgb(204, 208, 216);
+            Color btnBorder = dark ? Color.FromArgb(72, 72, 72) : Color.FromArgb(156, 162, 174);
+            Color accentBlue = dark ? Color.FromArgb(56, 189, 248) : Color.FromArgb(14, 116, 196);
 
             BackColor = bg;
             ForeColor = fg;
