@@ -1721,8 +1721,13 @@ namespace Distancer_
             if (txtHelpBody.Height != targetHelpHeight)
                 txtHelpBody.Height = targetHelpHeight;
 
-            if (ClientSize.Height != targetHeight)
-                ClientSize = new Size(ClientSize.Width, targetHeight);
+            int requiredWidth = Math.Max(ClientSize.Width, btnTabHelp.Right + btnTabMain.Left);
+            if (ClientSize.Width != requiredWidth || ClientSize.Height != targetHeight)
+                ClientSize = new Size(requiredWidth, targetHeight);
+
+            if (pnlMain.Width != requiredWidth) pnlMain.Width = requiredWidth;
+            if (pnlSettings.Width != requiredWidth) pnlSettings.Width = requiredWidth;
+            if (pnlHelp.Width != requiredWidth) pnlHelp.Width = requiredWidth;
 
             int gap = Math.Max(4, btnSteam.Left - btnOpenFolder.Right);
             int left = isSteamButtonShown ? btnSteam.Right + gap : btnOpenFolder.Right + gap;
