@@ -166,6 +166,8 @@ namespace Distancer_
         private int lobbyGlitchTick = 0;
         private int voidCorruptTick = 0;
         private bool hasCorruptedUi = false;
+        private Elegant.RButton? flashedBorderBtn = null;
+        private int flashedBorderTicksLeft = 0;
         private int lastHelpCorruptCps = -1;
         private AppLanguage lastHelpCorruptLang = AppLanguage.En;
         private readonly System.Text.StringBuilder glitchSb = new System.Text.StringBuilder(1024);
@@ -1245,6 +1247,8 @@ namespace Distancer_
                 return;
 
             hasCorruptedUi = false;
+            flashedBorderBtn = null;
+            flashedBorderTicksLeft = 0;
             AppLanguage lang = settings.Language;
             ThemePalette p = paletteInitialized ? currentPalette : GetTargetPalette(settings.DarkTheme, IsVoidActive());
 
@@ -1263,6 +1267,21 @@ namespace Distancer_
             ApplyVisualPalette(p, isFinalFrame: true);
         }
 
+        private void RestoreActiveButtonBorders(AppLanguage lang, bool dark, ThemePalette p)
+        {
+            ApplyTabStyles();
+            ApplyToggleStyle(btnHideWhenStart, settings.HideWhenStart, lang, dark, p.BtnBg, p.FormFg, p.Dimmed, p.AccentGreen);
+            ApplyToggleStyle(btnAutoUpdate, settings.AutoUpdate, lang, dark, p.BtnBg, p.FormFg, p.Dimmed, p.AccentGreen, p.AccentOrange);
+            ApplySegmentStyle(btnThemeDark, dark, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentGreen);
+            ApplySegmentStyle(btnThemeLight, !dark, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentGreen);
+            ApplySegmentStyle(btnLangEn, lang == AppLanguage.En, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
+            ApplySegmentStyle(btnLangTr, lang == AppLanguage.Tr, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
+            ApplySegmentStyle(btnLangDe, lang == AppLanguage.De, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
+            rButton1.BorderColor = isDistancerActive ? p.AccentGreen : p.Dimmed;
+            btnRecommendedSetup.BorderColor = p.AccentBlue;
+            btnRecommendedSetup.FlatAppearance.BorderColor = p.AccentBlue;
+        }
+
         private void ApplyVoidSpreadCorruption(Color pulseRed, double corruption)
         {
             voidCorruptTick++;
@@ -1271,49 +1290,48 @@ namespace Distancer_
             bool dark = settings.DarkTheme;
             ThemePalette p = paletteInitialized ? currentPalette : GetTargetPalette(dark, true);
 
-            // 1. Only highlighted/activated buttons (those with colored borders) flicker red momentarily
-            int borderInterval = Math.Max(2, (int)Math.Round(10 - corruption * 8));
-            if (voidCorruptTick % borderInterval == 0)
+            // 1. Only highlighted/activated buttons (those with colored borders) very rarely blink red
+            if (flashedBorderBtn != null)
             {
-                Elegant.RButton[] candidates = currentTab switch
+                flashedBorderTicksLeft--;
+                if (flashedBorderTicksLeft <= 0)
                 {
-                    AppTab.Main => new[] { btnTabMain, btnTabSettings, btnTabHelp, rButton1, btnRecommendedSetup },
-                    AppTab.Help => new[] { btnTabMain, btnTabSettings, btnTabHelp },
-                    _ => new[] { btnTabMain, btnTabSettings, btnTabHelp, btnHideWhenStart, btnAutoUpdate, btnThemeDark, btnThemeLight, btnLangEn, btnLangTr, btnLangDe, btnRecommendedSetup }
-                };
-
-                // Restore base active borders first, then momentarily flash selected colored borders red
-                ApplyTabStyles();
-                if (currentTab == AppTab.Settings)
-                {
-                    ApplyToggleStyle(btnHideWhenStart, settings.HideWhenStart, lang, dark, p.BtnBg, p.FormFg, p.Dimmed, p.AccentGreen);
-                    ApplyToggleStyle(btnAutoUpdate, settings.AutoUpdate, lang, dark, p.BtnBg, p.FormFg, p.Dimmed, p.AccentGreen, p.AccentOrange);
-                    ApplySegmentStyle(btnThemeDark, dark, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentGreen);
-                    ApplySegmentStyle(btnThemeLight, !dark, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentGreen);
-                    ApplySegmentStyle(btnLangEn, lang == AppLanguage.En, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
-                    ApplySegmentStyle(btnLangTr, lang == AppLanguage.Tr, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
-                    ApplySegmentStyle(btnLangDe, lang == AppLanguage.De, dark, p.BtnBg, p.FormFg, p.Dimmed, p.BtnBorder, p.AccentBlue);
+                    flashedBorderBtn = null;
+                    RestoreActiveButtonBorders(lang, dark, p);
                 }
-                else if (currentTab == AppTab.Main)
+            }
+            else
+            {
+                // Very rare even at 200 CPS (~once every 3-4s at max, ~once every 12-15s near 85 CPS)
+                double triggerChance = 0.004 + corruption * 0.012;
+                if (glitchRng.NextDouble() < triggerChance)
                 {
-                    rButton1.BorderColor = isDistancerActive ? p.AccentGreen : p.Dimmed;
-                }
-
-                btnRecommendedSetup.BorderColor = p.AccentBlue;
-                btnRecommendedSetup.FlatAppearance.BorderColor = p.AccentBlue;
-
-                double bleedChance = 0.08 + corruption * 0.42;
-                foreach (var btn in candidates)
-                {
-                    if (!btn.Visible || !btn.Activated)
-                        continue;
-
-                    if (glitchRng.NextDouble() < bleedChance)
+                    Elegant.RButton[] candidates = currentTab switch
                     {
-                        Color redTint = LerpColor(btn.BorderColor, pulseRed, 0.55 + corruption * 0.45);
-                        btn.BorderColor = redTint;
-                        btn.FlatAppearance.BorderColor = redTint;
-                        btn.Invalidate();
+                        AppTab.Main => new[] { btnTabMain, btnTabSettings, btnTabHelp, rButton1, btnRecommendedSetup },
+                        AppTab.Help => new[] { btnTabMain, btnTabSettings, btnTabHelp },
+                        _ => new[] { btnTabMain, btnTabSettings, btnTabHelp, btnHideWhenStart, btnAutoUpdate, btnThemeDark, btnThemeLight, btnLangEn, btnLangTr, btnLangDe, btnRecommendedSetup }
+                    };
+
+                    Elegant.RButton? picked = null;
+                    int seen = 0;
+                    foreach (var btn in candidates)
+                    {
+                        if (!btn.Visible || !btn.Activated)
+                            continue;
+                        seen++;
+                        if (glitchRng.Next(seen) == 0)
+                            picked = btn;
+                    }
+
+                    if (picked != null)
+                    {
+                        Color redTint = LerpColor(picked.BorderColor, pulseRed, 0.70 + corruption * 0.30);
+                        picked.BorderColor = redTint;
+                        picked.FlatAppearance.BorderColor = redTint;
+                        picked.Invalidate();
+                        flashedBorderBtn = picked;
+                        flashedBorderTicksLeft = 2; // ~110 ms brief blink
                     }
                 }
             }
